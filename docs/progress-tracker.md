@@ -12,9 +12,14 @@
 
 ### GitHub 发布账号切换（2026-12-02）
 
-- 状态：进行中。
+- 状态：已完成。
 - 目标与范围：固定本项目 GitHub CLI 发布操作使用 `flywhc` 账号，继续完成 0.2.13 Android 和 iOS workflow 发布。
 - 根因证据：`gh auth status` 显示 `jasonai4x` 为 active，使用该账号 dispatch workflow 返回 HTTP 403；`flywhc` 已登录且具备 `repo`、`workflow` scope。
+- 已完成：`AGENTS.md` 记录项目 GitHub 操作切换至 `flywhc`；执行 `gh auth switch --user flywhc` 后确认该账号 active。
+- 发布恢复：标签 `v0.2.13` 更新至包含发布说明的提交 `618b43e2741f0e409bc8be2d8c24e932836e6e63`；首次 Android workflow 因标签缺发布说明失败，修正后重跑成功。服务器 release `261202112133` 已健康。
+- Android：workflow [46804016995](https://github.com/flywhc/FridgeBoard/actions/runs/46804016995) 成功；构建号 `1796182479`，APK `FridgeBoard-0.2.13-android-1796182479.apk`，7,449,647 字节，SHA-256 `6779867bad2184dd93de65a0fedf9641cc30fee0242530b44322d4e2ac0b83aa`。同域更新接口返回版本、release、构建号、文件名、大小和摘要一致。
+- iOS：workflow [46804011730](https://github.com/flywhc/FridgeBoard/actions/runs/46804011730) 成功；Ad Hoc build `10`，IPA `FridgeBoard-0.2.13-ios.ipa`，10,306,201 字节；Release 标签为 `AdHoc build=10 release=261202112133`。
+- 未验证：未执行真机安装和更新验收。
 - 人工验收：用户已完成剪切板复制通知、复制按钮、编辑页粘贴和返回后食谱菜单点击回归，确认进入发布。
 - 发布计划：产品版本 0.2.13；服务器、Android 和 iOS 共用发布脚本生成的 12 位 release。发布后补充提交、镜像、数据库备份、健康检查、双端构建和未验证项。
 
