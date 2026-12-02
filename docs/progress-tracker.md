@@ -1,5 +1,15 @@
 # FridgeBoard 开发进度
 
+### iOS Ad Hoc 更新免登录安装（2026-12-02）
+
+- 状态：Flycn 已部署，iPhone 覆盖安装待验收。
+- 需求基线：用户确认通过现有 Flycn FridgeBoard 地址提供免登录的短时 OTA 安装链接，使已装版本可继续使用原来的更新按钮。
+- 范围与设计：保留 App 内更新入口和 HTTPS 原生桥，在 Flycn 门户沿用现有页面样式提供单独的 iOS 安装页，复用短时令牌、manifest 和 IPA 下载。
+- 实施与验证：Flycn 复用匿名令牌限流和 OTA 链路，验证 IPA 内的描述文件，并在清单和下载时再次核对。Flycn 全量 39 项测试、Ruff、Python 编译和 `git diff --check` 通过。本地两份真实 Ad Hoc IPA 均通过筛选。
+- Flycn 发布：基于 `871b2f8` 与本次工作区改动，通过 SSH 部署 `ota-261202142651`。镜像 `flycn-app:ota-261202142651`，ID `sha256:efcc780804863ffe5a972b09f783622f861d2cc54a9ea87b444c4500979b9ca1`。数据库备份 `/opt/flycn/backups/ota-261202142651/app.sqlite3` 通过 SQLite `quick_check`，保留回滚镜像 `flycn-app:rollback-ota-261202142651`。
+- 生产验证：新容器 `healthy`，Nginx 内网与公网健康检查通过。公网无会话取得安装页、manifest 和完整 0.2.13/build 10 IPA（10,306,201 字节，SHA-256 `4b45836f5dc2185d18b89f1fef121c2e8bc4f271266fbe15d6e16c0a70b964d3`）。其他应用无会话访问仍跳转到门户首页。
+- 未验证与下一步：已登记 iPhone 的系统确认与覆盖安装待验收。Flycn 改动尚未提交或推送，GitHub Actions 从旧代码重新部署会覆盖此修复。
+
 ### 食谱历史复制与编辑页粘贴（2026-12-02）
 
 - 状态：待评审。
@@ -1202,7 +1212,7 @@
 
 | 范围 | 状态 | 维护入口 |
 | --- | --- | --- |
-| iOS Ad Hoc 应用内更新（P13.9 / PR-081 / RG-024） | 已随 0.2.10/build 4 上线；前端 513 项、后端 275 项与 CI/双端签名发布通过，真机 OTA 待评审 | 本会话记录、`frontend/src/IosAppUpdate.tsx`、`backend/fridgeboard/ios_update_service.py`、移动端部署设计 P13.9 |
+| iOS Ad Hoc 应用内更新（P13.9 / PR-081 / RG-024） | 免登录入口已部署；Flycn 39 项测试及公网 OTA 下载通过，真机覆盖安装待验收 | 本会话记录、`frontend/src/IosAppUpdate.tsx`、`backend/fridgeboard/ios_update_service.py`、移动端部署设计 P13.9 |
 | App 长期登录并发恢复（P13） | 已发布 0.2.10；前端 488 项测试、lint、构建及双端签名验证通过；待真机验收 | 本会话记录、`frontend/src/appApi.ts`、`frontend/src/mobileAuth.ts`、移动端部署设计 |
 | iOS PWA/Android/iOS App 首次 SSO 登录回跳 | 已发布 0.2.9；自动化、生产健康检查与 Android 签名发布通过；真实设备端到端待验收 | 本会话记录、`frontend/src/App.tsx`、`backend/fridgeboard/main.py`、移动端部署设计 |
 | iOS 首次启动联网授权恢复 | 待评审；前端 477 项及 iOS 模拟器编译通过，真机授权待验收 | 本会话记录、首次使用流程设计 |

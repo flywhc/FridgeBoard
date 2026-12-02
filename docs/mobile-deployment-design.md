@@ -432,13 +432,13 @@ PWA 保留页面刷新流程；iOS 使用下述 Ad Hoc 更新流程，不使用 
 
 客户端先比较产品版本，仅同版本再比较原生 `CFBundleVersion`，避免 Android 与 iOS 构建号混用或因较旧版本构建号较大而降级。进入页面的自动检查有独立的六小时本机冷却；手动检查和点击安装前的复查不受冷却限制，请求 15 秒超时、离开取消、执行中去重。错误使用共享通知弹窗。
 
-“下载并安装更新”会复查版本，然后通过已有 HTTPS 原生桥打开 Safari 的 `https://app.flycn.fyi/apps/fridgeboard`。用户按门户现有权限登录，选择/确认 iOS 安装，由门户生成临时 manifest 并交给系统下载、覆盖安装。应用仅报告“已打开安装页面”，不把 Safari 打开或返回当作安装成功；返回 App 后复查一次。设备必须包含在新 IPA 的 Ad Hoc Profile 中，且证书/Profile 有效；不支持静默安装。
+“下载并安装更新”会复查版本，然后通过已有 HTTPS 原生桥打开 Safari 的 `https://app.flycn.fyi/apps/fridgeboard`。Flycn 门户的免登录安装页选择已发布且描述文件有效的最新 FridgeBoard Ad Hoc IPA。用户点按“安装更新”后，iOS 通过短时链接获取 manifest 与 IPA，再弹出安装确认。App 返回前台后复查版本。设备必须已登记在新 IPA 的 Ad Hoc 描述文件中，且证书和描述文件有效。
 
-不直接使用门户公开更新 API：其 iOS arm64 匹配与本项目 universal 产物不一致，且生产未允许 Capacitor Origin。直接下载 GitHub IPA 文件也不等于 iOS OTA 安装，因此版本检查与现有门户交付分工明确。
+Flycn 门户部署该入口后，已有应用内更新按钮的 iOS 版本即可使用原来的地址。版本检查继续由 FridgeBoard 提供，短时安装链接由 Flycn 门户签发。
 
-启用步骤：先部署包含同域接口的后端，再通过 iOS workflow 发布包含本功能的 Ad Hoc IPA。旧版 App 没有该入口，用户第一次仍需到门户手动安装；之后可在 App 内发现已登记的新版本（最多受服务器五分钟缓存影响）。现有历史无标签包不自动冒充可更新包，无需修改历史附件。常规 `publish-release.sh` 仍只发布服务器与 Android，iOS 需另行触发并传入同一 release；新增设备仍先更新 Profile。
+启用步骤：先部署包含同域接口的后端，再通过 iOS workflow 发布包含本功能的 Ad Hoc IPA。尚无应用内更新入口的旧版可从同一门户地址安装；之后可在 App 内发现已登记的新版本（最多受服务器五分钟缓存影响）。现有历史无标签包不自动冒充可更新包，无需修改历史附件。常规 `publish-release.sh` 仍只发布服务器与 Android，iOS 需另行触发并传入同一 release；新增设备仍先更新 Profile。
 
-人工验收：已登记 iPhone 在旧版/同版旧 build 上检查，核对说明和 release；点击按钮后在 Safari 登录、确认安装，查看主屏幕下载并重新打开 App 核对版本；验证重复点击、取消系统安装、返回旧 App、断网、429/503、非授权设备、过期 Profile 及最新版本无下载按钮。
+人工验收：已登记 iPhone 在旧版/同版旧 build 上检查，核对说明和 release；在无门户会话的 Safari 中点按“安装更新”并确认系统安装，查看主屏幕下载并重新打开 App 核对版本；验证重复点击、取消系统安装、返回旧 App、断网、429/503、非授权设备、过期 Profile 及最新版本无下载按钮。
 
 ## 11. 质量门禁和验收矩阵
 
