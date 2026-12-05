@@ -9,7 +9,7 @@
 
 ### iOS 食谱剪切板直接复制与读取修复（2026-12-03）
 
-- 状态：进行中。
+- 状态：已发布；服务器/PWA、Android APK 和 iOS Ad Hoc IPA 均已完成，真机覆盖安装待验收。
 - 目标与范围：iOS 和 Android 食谱复制直接写入系统剪切板，不打开系统分享面板；编辑页通过原生剪切板读取已由系统 Paste 菜单确认的文本，符合协议时显示“粘贴食谱”。
 - 根因证据：`RecipeWorkspace.copyRecipe` 在 Capacitor 分支调用 `shareContent`，`NativeCapabilitiesPlugin.share` 使用 `UIActivityViewController`；编辑页只调用 `navigator.clipboard.readText()`，移动 WebView 无用户手势时读取失败。
 - 已完成：iOS/Android 原生桥接均新增读写剪切板方法，前端按平台调用原生桥接；验证原生桥接契约和剪切板格式测试 7 项通过，前端全量测试 51 个文件/516 项通过，lint、生产构建和 iOS `xcodebuild -project App.xcodeproj -scheme App -sdk iphoneos CODE_SIGNING_ALLOWED=NO build` 通过。
@@ -1368,5 +1368,6 @@
 - 预期验证：发布前后端及前端质量门禁、移动权限与脚本检查、版本/发布说明一致性、服务器数据库备份/镜像/健康检查，以及 Android/iOS workflow 产物与摘要；真机覆盖安装另行记录。
 - 当前调研：工作区存在未提交项目改动，发布规则要求纳入本次发布；当前产品版本为 `0.2.13`，目标补丁版本为 `0.2.14`。
 - 服务器发布：提交 `4d01c51` 已部署；脚本生成 release `261205221039`。容器内数据库备份 `/data/fridgeboard.db.backup-20261205-141102`，权限 `600`、大小 `1851392` 字节；镜像 `fridgeboard-fridgeboard:261205221039`，ID `sha256:0ba21d2ea113e7b1bf8e498919a29bbccbc8ae0361dd40761a6ffb29a07a9388`；容器 running/healthy，公网 `/healthz` 返回 `{"status":"ok"}`。
-- 移动端状态：线上 Android/iOS 更新接口仍返回 `0.2.13`；`0.2.14` 签名 workflow 尚未触发，待远端提交与 workflow 运行后补充构建号、产物摘要和渠道元数据。
-- 发布后补充：Android/iOS workflow 运行号、签名产物与未验证项。
+- Android：workflow [47530067619](https://github.com/flywhc/FridgeBoard/actions/runs/47530067619) 成功；build `1796480474`，APK `7449811` 字节，SHA-256 `d01f9ded6dfb6e062f4496a21a713f3b14f6518efb2782d85741521f2d088e62`；同域更新接口版本/release/build/大小/摘要一致。
+- iOS：workflow [47530065906](https://github.com/flywhc/FridgeBoard/actions/runs/47530065906) 成功；Ad Hoc build `11`，IPA `10307042` 字节，SHA-256 `cc5589b199962457b1f9f5e596c62b42e02d35e7d1f538bd8406cf20ac6a3f35`；同域 iOS 更新接口版本/release/build/大小/摘要一致，GitHub Release `v0.2.14` 双端资产摘要一致。
+- 未验证：尚未在真实 Android/iPhone 设备完成覆盖安装、剪切板行为和 App 内更新按钮回归；服务器数据库未执行迁移，未做额外数据恢复。
