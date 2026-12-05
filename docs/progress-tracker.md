@@ -1367,4 +1367,6 @@
 - 需求基线：本次用户明确要求发布前后端并包含手机端新版本；沿用 `scripts/deploy-image.sh`、Android/iOS release workflow 和既有发布设计。
 - 预期验证：发布前后端及前端质量门禁、移动权限与脚本检查、版本/发布说明一致性、服务器数据库备份/镜像/健康检查，以及 Android/iOS workflow 产物与摘要；真机覆盖安装另行记录。
 - 当前调研：工作区存在未提交项目改动，发布规则要求纳入本次发布；当前产品版本为 `0.2.13`，目标补丁版本为 `0.2.14`。
-- 发布后补充：提交号、自动生成 release、镜像与备份、服务器健康检查、Android/iOS workflow 运行号和未验证项。
+- 服务器发布：提交 `4d01c51` 已部署；脚本生成 release `261205221039`。容器内数据库备份 `/data/fridgeboard.db.backup-20261205-141102`，权限 `600`、大小 `1851392` 字节；镜像 `fridgeboard-fridgeboard:261205221039`，ID `sha256:0ba21d2ea113e7b1bf8e498919a29bbccbc8ae0361dd40761a6ffb29a07a9388`；容器 running/healthy，公网 `/healthz` 返回 `{"status":"ok"}`。
+- 移动端状态：线上 Android/iOS 更新接口仍返回 `0.2.13`；`0.2.14` 签名 workflow 尚未触发，待远端提交与 workflow 运行后补充构建号、产物摘要和渠道元数据。
+- 发布后补充：Android/iOS workflow 运行号、签名产物与未验证项。
