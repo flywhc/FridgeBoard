@@ -1,3 +1,29 @@
+### 杂粮与杂粮饭分类匹配修复（2026-12-05）
+
+- 状态：完成，待评审。
+- 目标与范围：修复存在“杂粮”分类时的自动分类优先级；“五谷杂粮”“杂粮混装”命中“杂粮”，“杂粮饭”“中粮杂粮饭”“杂粮饭大份”命中“杂粮饭”。范围限于后端确定性分类匹配、目录别名与回归测试，不改变库存数据。
+- 需求基线：本次用户反馈；现有 `backend/fridgeboard/category_matching.py`、`category_match_routes.py` 与分类目录别名清单。
+- 已完成：精确分类名称优先于历史别名和旧确认映射；规范分类名称支持复合名称首尾匹配，并按最长名称优先；补充直接匹配和分类匹配 API 回归覆盖五种示例。
+- 验证：分类相关测试 18 项通过；后端全量 `uv run pytest -q` 277 项通过；Ruff、`git diff --check` 通过。测试过程保留 76 条既有弃用警告，未发现新增失败。
+- 未验证：未执行真实 PWA、移动端或生产环境人工分类验收；未发布。
+
+### iOS 食谱剪切板直接复制与读取修复（2026-12-03）
+
+- 状态：进行中。
+- 目标与范围：iOS 和 Android 食谱复制直接写入系统剪切板，不打开系统分享面板；编辑页通过原生剪切板读取已由系统 Paste 菜单确认的文本，符合协议时显示“粘贴食谱”。
+- 根因证据：`RecipeWorkspace.copyRecipe` 在 Capacitor 分支调用 `shareContent`，`NativeCapabilitiesPlugin.share` 使用 `UIActivityViewController`；编辑页只调用 `navigator.clipboard.readText()`，移动 WebView 无用户手势时读取失败。
+- 已完成：iOS/Android 原生桥接均新增读写剪切板方法，前端按平台调用原生桥接；验证原生桥接契约和剪切板格式测试 7 项通过，前端全量测试 51 个文件/516 项通过，lint、生产构建和 iOS `xcodebuild -project App.xcodeproj -scheme App -sdk iphoneos CODE_SIGNING_ALLOWED=NO build` 通过。
+- Android Gradle 单元测试最初受默认 JDK 17 影响，切换到本机已安装的 Temurin JDK 25 后 `./gradlew testDebugUnitTest` 成功。新增 P9 页面禁用文本选择与 touch callout，编辑输入框保留文本选择。尚未在真实 iOS/Android 设备确认系统剪切板写入、Paste 权限提示和粘贴按钮显示时机。
+
+### 清理低价值测试用例（2026-12-05）
+
+- 状态：完成，待评审。
+- 目标与范围：依据 `docs/testing-strategy.md` 删除仅检查源码片段、CSS 类名/像素或重复实现细节的低价值测试，缩短日常 smoke test 和发布门禁时间；保留业务不变量、状态转换、API/权限、安全、缓存一致性和跨平台协议覆盖。范围限于测试文件、smoke 入口及本任务验证记录，不修改应用运行代码。
+- 调研证据：发布 smoke 原包含后端 6 项、前端 44 项；前端全量为 51 个文件/516 项。`frontend/src/App.test.ts` 含 193 个混合用例，不能整文件删除；`docs/testing-strategy.md` 已明确源码片段、CSS 像素/类名和重构接线检查属于应删除测试。
+- 已完成：删除 `App.test.ts` 中 24 个仅检查源码/CSS 的用例，删除只做静态 class/占位断言的 `optionPicker.test.tsx` 2 项；smoke 移除重复承担日期边界的 `recipeCalendar.test.ts`，日期测试保留在全量回归。共移除 35 项低价值或重复门禁测试。
+- 验证：受影响前端 9 个文件共 238 项通过；前端全量 50 个文件/481 项通过；`npm run test:smoke` 后端 6 项、前端 37 项通过；前端 lint、`git diff --check` 通过。smoke 前端由 5 个文件/44 项降至 4 个文件/37 项，当前执行 0.235 秒；后端保留 6 项关键链路。全量测试仍输出既有 React `act(...)` 警告，未出现失败。
+- 未验证：未运行生产构建；未发布。
+
 # FridgeBoard 开发进度
 
 ### iOS Ad Hoc 更新免登录安装（2026-12-02）
@@ -1334,3 +1360,11 @@
 - 验证：已检查主文档链接、需求/回归 ID、归档文件存在性和 `git diff --check`；本次仅整理文档，未重复运行应用测试、构建或设备验收。
 - 未验证：无新增应用行为；不适用的应用门禁未运行。
 - 下一步：新增功能时按 [文档入口](README.md) 先登记 `PR-*` 和 `RG-*`，再开始实现。
+### FridgeBoard 0.2.14 前后端及移动端发布（2026-12-05）
+
+- 状态：进行中。
+- 目标与范围：将当前工作区已完成的后端分类匹配修复、食谱剪切板原生桥接、低价值测试清理及相关文档变更发布为 `0.2.14`；服务器/PWA、Android 签名 APK 和 iOS Ad Hoc IPA 使用同一发布 release。
+- 需求基线：本次用户明确要求发布前后端并包含手机端新版本；沿用 `scripts/deploy-image.sh`、Android/iOS release workflow 和既有发布设计。
+- 预期验证：发布前后端及前端质量门禁、移动权限与脚本检查、版本/发布说明一致性、服务器数据库备份/镜像/健康检查，以及 Android/iOS workflow 产物与摘要；真机覆盖安装另行记录。
+- 当前调研：工作区存在未提交项目改动，发布规则要求纳入本次发布；当前产品版本为 `0.2.13`，目标补丁版本为 `0.2.14`。
+- 发布后补充：提交号、自动生成 release、镜像与备份、服务器健康检查、Android/iOS workflow 运行号和未验证项。

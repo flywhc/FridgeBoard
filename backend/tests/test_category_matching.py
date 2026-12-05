@@ -92,6 +92,29 @@ def test_canonical_alias_can_map_legacy_or_semantic_name_to_valid_category() -> 
     )
 
 
+def test_grain_category_name_wins_over_legacy_alias_for_compound_names() -> None:
+    """存在独立“杂粮”分类时，复合名称应沿用该分类的规范名称。"""
+    candidates = [
+        {"id": "grain", "name": "杂粮", "aliases": []},
+        {"id": "grain-rice", "name": "杂粮饭", "aliases": []},
+        {"id": "staple", "name": "主食", "aliases": ["杂粮"]},
+    ]
+
+    expected = {
+        "五谷杂粮": "grain",
+        "杂粮混装": "grain",
+        "杂粮饭": "grain-rice",
+        "中粮杂粮饭": "grain-rice",
+        "杂粮饭大份": "grain-rice",
+    }
+    for item_name, category_id in expected.items():
+        result = match_exact_category_name(item_name, candidates) or match_item_name(
+            item_name, candidates
+        )
+        assert result is not None
+        assert result.subcategory_id == category_id
+
+
 def test_confirmed_mapping_prefers_compound_suffix_and_rejects_prefix() -> None:
     """用户确认的“水饺”应命中“猪肉水饺”，而不是前缀“猪肉”。"""
     candidates = [

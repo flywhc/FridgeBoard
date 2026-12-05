@@ -3,6 +3,8 @@ package com.fridgeboard.app;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Bitmap;
@@ -197,6 +199,34 @@ public class NativeCapabilitiesPlugin extends Plugin {
         intent.putExtra(Intent.EXTRA_TEXT, sharedText);
         String title = call.getString("title");
         startActivityForResult(call, Intent.createChooser(intent, title == null ? "分享" : title), "shareCompleted");
+    }
+
+    @PluginMethod
+    public void writeClipboard(PluginCall call) {
+        String text = call.getString("text");
+        if (text == null) {
+            call.reject("text is required");
+            return;
+        }
+        ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            call.reject("系统剪切板不可用", "CLIPBOARD_UNAVAILABLE");
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("FridgeBoard", text));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void readClipboard(PluginCall call) {
+        ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null || !clipboard.hasPrimaryClip()) {
+            call.resolve(new JSObject().put("text", (String) null));
+            return;
+        }
+        ClipData clip = clipboard.getPrimaryClip();
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(getContext());
+        call.resolve(new JSObject().put("text", text == null ? null : text.toString()));
     }
 
     @PluginMethod

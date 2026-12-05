@@ -19,7 +19,7 @@ import { formatQuantity, parseQuantity, stepQuantity } from './quantity'
 import { getRecipeHistoryPageKey } from './recipeHistoryPage'
 import { getRecipeIngredientIcon } from './recipeAction'
 import { appRuntime } from './runtime'
-import { shareContent, type ShareResult } from './nativeBridge'
+import { readClipboardText, shareContent, type ShareResult, writeClipboardText } from './nativeBridge'
 import { resolveIconVariant } from './iconVariants'
 import { useTheme } from './theme'
 import { fetchRecipePageData, type RecipeCache } from './recipePageData'
@@ -201,10 +201,10 @@ export function RecipeWorkspace({ refrigerator, categories = [], icons, inventor
     currentViewRef.current = view
   }, [view])
   useEffect(() => {
-    if (view !== 'edit' || !pageActive || !navigator.clipboard?.readText) return undefined
+    if (view !== 'edit' || !pageActive) return undefined
     let active = true
-    void navigator.clipboard.readText().then(value => {
-      if (active) setClipboardRecipe(parseRecipeClipboardText(value))
+    void readClipboardText().then(value => {
+      if (active) setClipboardRecipe(parseRecipeClipboardText(value ?? ''))
     }).catch(() => {
       if (active) setClipboardRecipe(null)
     })
@@ -477,8 +477,8 @@ export function RecipeWorkspace({ refrigerator, categories = [], icons, inventor
     })
     try {
       if (appRuntime.kind === 'capacitor') {
-        const result = await shareContent({ title: entry.dish_name, text: value })
-        showCopyNotice(shareResultNotices[result])
+        await writeClipboardText(value)
+        showCopyNotice('已复制到剪切板')
         return
       }
       if (!navigator.clipboard) throw new Error('当前浏览器不支持剪切板')

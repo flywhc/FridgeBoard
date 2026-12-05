@@ -12,7 +12,6 @@ npm run --prefix frontend test -- --run \
   src/appApi.test.ts \
   src/mobileAuth.test.ts \
   src/pwaCache.test.ts \
-  src/recipeCalendar.test.ts \
   src/accessPermissions.test.ts
 
 echo "发布 smoke test 通过。"

@@ -10,6 +10,8 @@ export type NativeSystemBarOptions = { color: string; style: 'LIGHT' | 'DARK' }
 type NativeCapabilitiesPlugin = {
   pickImage: (options: { source: 'photo' | 'file' }) => Promise<{ data: string; mediaType: string; name?: string }>
   share: (payload: NativeSharePayload) => Promise<void>
+  writeClipboard: (options: { text: string }) => Promise<void>
+  readClipboard: () => Promise<{ text: string | null }>
   openExternalUrl: (options: { url: string }) => Promise<void>
   getAppInfo: () => Promise<NativeAppInfo>
   canInstallUnknownApps: () => Promise<{ allowed: boolean }>
@@ -24,6 +26,8 @@ const NativeCapabilities = registerPlugin<NativeCapabilitiesPlugin>('NativeCapab
   web: () => ({
     pickImage: async () => { throw new Error('当前浏览器请使用页面文件选择器') },
     share: async () => undefined,
+    writeClipboard: async ({ text }: { text: string }) => { await navigator.clipboard?.writeText(text) },
+    readClipboard: async () => ({ text: navigator.clipboard?.readText ? await navigator.clipboard.readText() : null }),
     openExternalUrl: async ({ url }: { url: string }) => { window.open(url, '_blank', 'noopener,noreferrer') },
     getAppInfo: async () => ({ platform: 'web', versionName: 'dev', versionCode: 0 }),
     canInstallUnknownApps: async () => ({ allowed: true }),
@@ -57,6 +61,25 @@ function isShareCancelled(error: unknown): boolean {
 }
 
 /** Read the native package version used for Android upgrade comparison. */
+/** 直接写入系统剪切板，不打开系统分享面板。 */
+export async function writeClipboardText(text: string): Promise<void> {
+  if (appRuntime.kind === 'capacitor' && ['ios', 'android'].includes(Capacitor.getPlatform?.() ?? '')) {
+    await NativeCapabilities.writeClipboard({ text })
+    return
+  }
+  if (!navigator.clipboard?.writeText) throw new Error('当前浏览器不支持剪切板')
+  await navigator.clipboard.writeText(text)
+}
+
+/** 读取系统剪切板文本。iOS 原生实现可在 WebView 无 navigator.clipboard 权限时使用。 */
+export async function readClipboardText(): Promise<string | null> {
+  if (appRuntime.kind === 'capacitor' && Capacitor.getPlatform?.() === 'ios') {
+    return (await NativeCapabilities.readClipboard()).text
+  }
+  if (!navigator.clipboard?.readText) return null
+  return navigator.clipboard.readText()
+}
+
 export async function getNativeAppInfo(): Promise<NativeAppInfo> {
   return NativeCapabilities.getAppInfo()
 }

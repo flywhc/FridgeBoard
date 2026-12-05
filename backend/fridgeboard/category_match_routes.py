@@ -255,12 +255,15 @@ def _as_match_result(mapping: ItemCategoryMapping, category: FoodCategory) -> Ma
 async def _deterministic_match(
     session: AsyncSession, refrigerator_id: str, item_name: str
 ) -> MatchResult | None:
-    """按用户确认、分类名称、保守规则和 AI 缓存的顺序执行匹配。"""
+    """按分类名称、用户确认、保守规则和 AI 缓存的顺序执行匹配。"""
     now = datetime.now(UTC)
     await _purge_expired_ai_mappings(session, now=now)
     normalized = normalize_item_name(item_name)
     candidates = await _candidate_payload(session, refrigerator_id)
     valid_category_ids = {str(candidate["id"]) for candidate in candidates}
+    result = match_exact_category_name(item_name, candidates)
+    if result is not None:
+        return result
     confirmed_candidates = await _confirmed_mapping_payload(
         session, refrigerator_id, valid_category_ids
     )
@@ -270,7 +273,8 @@ async def _deterministic_match(
     result = match_exact_alias(item_name, candidates)
     if result is not None:
         return result
-    result = match_exact_category_name(item_name, candidates)
+    canonical_candidates = [{**candidate, "aliases": []} for candidate in candidates]
+    result = match_item_name(item_name, canonical_candidates)
     if result is not None:
         return result
     result = match_confirmed_item_name(item_name, confirmed_candidates)

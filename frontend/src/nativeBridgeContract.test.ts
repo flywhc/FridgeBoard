@@ -15,6 +15,10 @@ const iosPlugin = readFileSync(new URL('../ios/App/App/NativeCapabilitiesPlugin.
 describe('P13.5 原生能力桥', () => {
   it('Android 注册系统返回、分享和网络状态能力', () => {
     expect(androidPlugin).toContain('@CapacitorPlugin(name = "NativeCapabilities")')
+    expect(androidPlugin).toContain('writeClipboard')
+    expect(androidPlugin).toContain('readClipboard')
+    expect(androidPlugin).toContain('ClipboardManager')
+    expect(androidPlugin).toContain('ClipData.newPlainText')
     expect(androidPlugin).toContain('notifyListeners("backButton"')
     expect(androidPlugin).toContain('Intent.ACTION_SEND')
     expect(androidPlugin).toContain('text + "\\n" + url')
@@ -97,6 +101,10 @@ describe('P13.5 原生能力桥', () => {
     expect(iosPlugin).toContain('gesture.cancelsTouchesInView = false')
     expect(iosPlugin).toContain('gestureRecognizerShouldBegin')
     expect(iosPlugin).toContain('completionWithItemsHandler')
+    expect(iosPlugin).toContain('CAPPluginMethod(name: "writeClipboard"')
+    expect(iosPlugin).toContain('CAPPluginMethod(name: "readClipboard"')
+    expect(iosPlugin).toContain('UIPasteboard.general.string = text')
+    expect(iosPlugin).toContain('UIPasteboard.general.string as Any')
     expect(iosPlugin).toContain('openExternalUrl')
     expect(iosPlugin).toContain('UIApplication.shared.open')
     expect(iosPlugin).toContain('CAPPluginMethod(name: "getAppInfo"')

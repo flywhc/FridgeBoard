@@ -601,6 +601,19 @@ def test_custom_category_named_like_removed_builtin_stays_visible_and_recent(
         f"/api/owner/refrigerators/{refrigerator_id}/categories", params={"q": "杂粮"}
     ).json()
     assert {item["name"] for item in matches} == {"杂粮", "杂粮饭"}
+    for item_name, expected_id in (
+        ("五谷杂粮", recreated.json()["id"]),
+        ("杂粮混装", recreated.json()["id"]),
+        ("杂粮饭", category["id"]),
+        ("中粮杂粮饭", category["id"]),
+        ("杂粮饭大份", category["id"]),
+    ):
+        matched = client.post(
+            f"/api/owner/refrigerators/{refrigerator_id}/category-match",
+            json={"item_name": item_name},
+        )
+        assert matched.status_code == 200
+        assert matched.json()["subcategory_id"] == expected_id
     duplicate = client.post(
         f"/api/owner/refrigerators/{refrigerator_id}/categories",
         json={"parent_id": parent["id"], "name": "杂粮", "icon_key": "bean"},

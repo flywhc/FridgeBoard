@@ -11,6 +11,8 @@ public class NativeCapabilitiesPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRec
     public let jsName = "NativeCapabilities"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "writeClipboard", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readClipboard", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openExternalUrl", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getAppInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getNetworkStatus", returnType: CAPPluginReturnPromise),
@@ -83,6 +85,19 @@ public class NativeCapabilitiesPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRec
             }
             controller.present(sheet, animated: true)
         }
+    }
+
+    @objc func writeClipboard(_ call: CAPPluginCall) {
+        guard let text = call.getString("text") else {
+            call.reject("text is required")
+            return
+        }
+        UIPasteboard.general.string = text
+        call.resolve()
+    }
+
+    @objc func readClipboard(_ call: CAPPluginCall) {
+        call.resolve(["text": UIPasteboard.general.string as Any])
     }
 
     @objc func pickImage(_ call: CAPPluginCall) {

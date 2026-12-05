@@ -48,9 +48,24 @@ def _candidate_aliases(candidate: dict[str, Any]) -> list[str]:
     return [item for item in (normalize_item_name(value) for value in values) if item]
 
 
+def _candidate_name(candidate: dict[str, Any]) -> str:
+    """返回候选小类的规范名称。"""
+    return normalize_item_name(str(candidate.get("name", "")))
+
+
 def _suffix_match(name: str, alias: str) -> bool:
     """只允许完整名称或结尾别名命中，避免“牛奶巧克力”误命中牛奶。"""
     return name == alias or name.endswith(f" {alias}") or name.endswith(alias)
+
+
+def _canonical_compound_match(name: str, canonical_name: str) -> bool:
+    """允许规范小类名称出现在复合名称的首尾。"""
+    return (
+        name == canonical_name
+        or name.startswith(canonical_name)
+        or name.endswith(f" {canonical_name}")
+        or name.endswith(canonical_name)
+    )
 
 
 def match_exact_category_name(
@@ -193,11 +208,40 @@ def match_item_name(
     if len(exact) > 1 and not allow_uncertain:
         return None
 
+    canonical_matches = [
+        candidate
+        for candidate in candidates
+        if len(_candidate_name(candidate)) >= 2
+        and _candidate_name(candidate) != normalized_name
+        and _canonical_compound_match(normalized_name, _candidate_name(candidate))
+    ]
+    if canonical_matches:
+        longest_length = max(len(_candidate_name(candidate)) for candidate in canonical_matches)
+        longest = [
+            candidate
+            for candidate in canonical_matches
+            if len(_candidate_name(candidate)) == longest_length
+        ]
+        category_ids = {str(candidate["id"]) for candidate in longest}
+        if len(category_ids) == 1:
+            candidate = longest[0]
+            return MatchResult(str(candidate["id"]), str(candidate["name"]), "builtin", 0.96)
+
     scored: list[tuple[float, dict[str, Any]]] = []
     for candidate in candidates:
         aliases = _candidate_aliases(candidate)
+        canonical_name = _candidate_name(candidate)
         suffix_scores = [
-            0.94 if _suffix_match(normalized_name, alias) and len(alias) >= 2 else 0
+            (0.95 if alias == canonical_name else 0.94)
+            if (
+                (
+                    _canonical_compound_match(normalized_name, alias)
+                    if alias == canonical_name
+                    else _suffix_match(normalized_name, alias)
+                )
+                and len(alias) >= 2
+            )
+            else 0
             for alias in aliases
         ]
         similarity_scores = [
