@@ -16,7 +16,7 @@ import { completeLayoutZones } from './layoutDraft'
 import { getDeviceListState, type Category, type InventoryBatch, type Layout, type RecognitionOrderItem } from './appTypes'
 import { getFridgePreviewFitSize, getFridgeShellGeometry } from './fridgeGeometry'
 import { suggestRefrigeratorName } from './refrigeratorName'
-import { ConfirmDialog, HeaderTitle, NoticeDialog, P7Navigation, PageShell, RecipeIngredientList } from './sharedUi'
+import { ConfirmDialog, HeaderTitle, NoticeDialog, P7Navigation, PageShell, RecipeCompletionIcon, RecipeIngredientList } from './sharedUi'
 import { getPreselectedInventorySlotId } from './inventoryAddLocation'
 import { filterInventoryAcrossRefrigerators } from './inventorySearchUtils'
 import { InventoryList } from './inventoryList'
@@ -937,6 +937,20 @@ describe('共享冰箱几何', () => {
     expect(stylesSource).toContain(':not(.fridge-illustration-slot)')
   })
 
+  it('首页预览会把跳转目标格位标记为高亮态', () => {
+    const layout: Layout = {
+      refrigerator_id: 'fridge', template_key: 'mini', revision: 1,
+      zones: [{ key: 'cold', label: '冷藏室', temperature_mode: 'cold', geometry: { x: 0, y: 0, width: 100, height: 100, layout_kind: 'vertical' }, is_door: false, slots: [{ id: 'cold-1', key: 'cold-1' }, { id: 'cold-2', key: 'cold-2' }] }],
+    }
+
+    const markup = renderToStaticMarkup(createElement(OpenFridge, { layout, highlightedSlotId: 'cold-2', onSelectSlot: () => undefined }))
+
+    expect(markup).toContain('class="open-fridge-slot is-highlighted"')
+    expect(stylesSource).toContain('.fridge-preview-frame--home .open-fridge-slot.is-highlighted')
+    expect(stylesSource).toContain('[data-theme="cartoon"] .fridge-preview-frame--home .open-fridge-slot.is-highlighted')
+    expect(stylesSource).toContain('background: #D7D7D2')
+  })
+
   it('列表缩略图复用冰箱实际布局而不是通用占位图形', () => {
     const layout: Layout = {
       refrigerator_id: 'fridge', template_key: 'three_door', revision: 1,
@@ -1138,6 +1152,12 @@ describe('补货清单周次分组', () => {
 })
 
 describe('RecipeWorkspace 做法展示', () => {
+  it('完成按钮在拟物主题下不依赖会让 iOS 隐藏 SVG 的滤镜', () => {
+    expect(stylesSource).toMatch(/\[data-theme="skeuomorphic"\] \.p9-list article \.p9-entry-action,[\s\S]*?filter: none !important;/)
+    expect(renderToStaticMarkup(createElement(RecipeCompletionIcon, { completed: false }))).toContain('p9-completion-icon')
+    expect(renderToStaticMarkup(createElement(RecipeCompletionIcon, { completed: true }))).toContain('p9-completion-icon is-complete')
+  })
+
   it('只在周食谱中间内容区启用周次平扫', () => {
     const sharedUiSource = readFileSync(new URL('./sharedUi.tsx', import.meta.url), 'utf8')
     expect(recipeWorkspaceSource).toContain('onRefresh={refresh} refreshState={refreshState} swipeHandlers={weekSwipeHandlers} header=')

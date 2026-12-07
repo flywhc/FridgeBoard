@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Layout, LayoutZone } from './appTypes'
-import { createFridgeIllustrationPlan } from './fridgeIllustrationPlan'
+import { CABINET_DIVIDER_WIDTH, createFridgeIllustrationPlan, GLASS_SHELF_FRONT_STROKE, WHITE_SHELF_FRONT_HEIGHT } from './fridgeIllustrationPlan'
 
 function zone(key: string, y: number, height: number, temperatureMode: 'cold' | 'frozen', options: { door?: boolean; slots?: number; geometry?: LayoutZone['geometry'] } = {}): LayoutZone {
   return {
@@ -53,6 +53,25 @@ describe('单门拟物位图母版计划', () => {
     expect(first.frontEdge[0].x).toBe(64)
     expect(first.frontEdge[1].x).toBe(594)
     expect(first.frontEdge[1].x).toBeLessThan(plan.cavity.x + plan.cavity.width)
+  })
+
+  it('格位范围避开右边框，包含本格托板，并在托板下沿与下一格交界', () => {
+    const plan = createFridgeIllustrationPlan(layout())
+    const [glass, white] = ['glass', 'white'].map(material => plan.cabinetShelves.find(shelf => shelf.material === material)!)
+    for (const shelf of [glass, white]) {
+      const slot = plan.cabinetSlots.find(slot => slot.id === shelf.slotId)!
+      const [rect] = slot.regions
+      const [next] = plan.cabinetSlots[plan.cabinetSlots.indexOf(slot) + 1].regions
+      const frontHeight = shelf.material === 'white' ? WHITE_SHELF_FRONT_HEIGHT : GLASS_SHELF_FRONT_STROKE / 2
+
+      expect(rect.x + rect.width).toBeCloseTo(shelf.frontEdge[1].x)
+      expect(rect.x + rect.width).toBeLessThan(slot.x + slot.width)
+      expect(rect.y + rect.height).toBeCloseTo(shelf.frontEdge[0].y + frontHeight)
+      expect(next.y).toBeCloseTo(rect.y + rect.height)
+    }
+
+    const [bottomRect] = plan.cabinetSlots.at(-1)!.regions
+    expect(bottomRect.y + bottomRect.height).toBeCloseTo(plan.cavity.y + plan.cavity.height)
   })
 
   it('把门格位映射为固定透视四边形且保持顺序', () => {
@@ -167,8 +186,11 @@ describe('单门拟物位图母版计划', () => {
     expect(plan.cabinetDividers[0].y + plan.cabinetDividers[0].height).toBe(lowerWhiteShelf.frontEdge[0].y)
     expect(plan.cabinetShelves.map(shelf => shelf.material)).toEqual(['glass', 'white', 'white', 'glass'])
     expect(plan.doors[0].racks.map(rack => rack.material)).toEqual(['glass', 'white', 'white', 'glass', 'white'])
-    expect(plan.cabinetSlots.filter(slot => slot.zoneKey === 'middle').every(slot => slot.contentY! > slot.y && slot.contentHeight! < slot.height)).toBe(true)
-    expect(plan.cabinetSlots.filter(slot => slot.zoneKey === 'bottom').every(slot => slot.contentY! > slot.y && slot.contentHeight! < slot.height)).toBe(true)
+    const [[left], [right]] = plan.cabinetSlots.filter(slot => slot.zoneKey === 'middle').map(slot => slot.regions)
+    expect(left.x + left.width).toBe(plan.cabinetDividers[0].x - CABINET_DIVIDER_WIDTH / 2)
+    expect(right.x).toBe(plan.cabinetDividers[0].x + CABINET_DIVIDER_WIDTH / 2)
+    expect(left.y + left.height).toBe(lowerWhiteShelf.frontEdge[0].y + WHITE_SHELF_FRONT_HEIGHT)
+    expect(right.y + right.height).toBe(left.y + left.height)
   })
 
   it('隔板数量随共享布局槽位增减而变化', () => {

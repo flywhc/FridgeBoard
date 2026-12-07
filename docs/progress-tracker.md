@@ -7,6 +7,16 @@
 - 验证：分类相关测试 18 项通过；后端全量 `uv run pytest -q` 277 项通过；Ruff、`git diff --check` 通过。测试过程保留 76 条既有弃用警告，未发现新增失败。
 - 未验证：未执行真实 PWA、移动端或生产环境人工分类验收；未发布。
 
+# iOS 每周食谱完成状态图标闪现修复（2026-12-05）
+
+- 状态：完成，待评审。
+- 目标与范围：修复 iOS 每周食谱页面中每日食谱右侧完成/未完成 SVG 图标在首次加载、点击完成/撤销以及切换本周/下周时短暂出现后隐藏的问题；两种状态始终可见且按钮继续可点击。范围限于前端 P9 食谱列表图标渲染与必要回归测试，不改变完成状态接口、排序或库存扣减规则。
+- 需求基线：本次用户反馈；`frontend/src/RecipeWorkspace.tsx`、`frontend/src/sharedUi.tsx` 的 P9 完成按钮；`docs/ui-design-specification.md`、`docs/functional-design-and-feasibility.md`、`docs/final-ui-designs.md` 中每周食谱页面规则与冻结设计稿 `b2e77ba8-52dd-4722-8e89-accdf9f3569f`。
+- 根因证据：拟物主题的 `.p9-entry-action` 使用 `filter: url(#skeuomorphic-emboss)`；iOS Safari 在内联 SVG 滤镜首次解析或页面重绘后可能隐藏被滤镜处理的按钮子树，因此首次加载、完成/撤销重绘和本周/下周切换都会出现图标闪现后消失，而按钮仍保留点击区域。
+- 已完成：移除每周食谱完成/未完成按钮上的 SVG URL 滤镜，保留两种锅形 SVG、完成状态切换、请求处理中状态和 48px 点击热区；新增回归断言确认拟物主题不再给完成按钮应用该滤镜，且两种状态均渲染图标。
+- 验证：受影响 `App.test.ts` 167 项通过；前端全量 50 个文件/482 项通过；`npm run --prefix frontend lint`、`npm run --prefix frontend build`、`git diff --check` 通过。
+- 未验证：尚未在真实 iOS 设备上确认首次加载、点击完成/撤销和本周/下周切换的视觉结果；未发布。
+
 ### iOS 食谱剪切板直接复制与读取修复（2026-12-03）
 
 - 状态：已发布；服务器/PWA、Android APK 和 iOS Ad Hoc IPA 均已完成，真机覆盖安装待验收。
@@ -25,6 +35,29 @@
 - 未验证：未运行生产构建；未发布。
 
 # FridgeBoard 开发进度
+
+## FridgeBoard 0.2.15 前后端及移动端发布（2026-12-07）
+
+- 状态：进行中。
+- 目标与范围：将当前工作区冰箱格位高亮与对应文档、测试改动发布为 `0.2.15`；发布服务器/PWA、Android 签名 APK 和 iOS Ad Hoc IPA，并提交推送代码。
+- 需求基线：本次用户明确要求发布新版本并提交到 remote，明确版本为当前 `0.2.14` 的补丁升级 `0.2.15`；沿用 `scripts/publish-release.sh`、`scripts/deploy-image.sh`、Android/iOS release workflow 和移动端发布设计。
+- 已完成：发布 smoke test 后端 6 项、前端 37 项通过；确认部署配置、本机 Android 签名配置及 GitHub Android/iOS 发布凭据存在；将上一版 `0.2.14` 状态修正为已发布。
+- 预期验证：前端 lint、全量测试和生产构建；统一 release 下服务器备份、镜像与健康检查；Android/iOS workflow 产物、更新元数据和 GitHub Release 资产摘要校验。
+- 未验证：质量门禁及发布尚未完成；真机覆盖安装待发布后验收。
+
+## 搜索与过期物品跳转后的冰箱格位高亮（2026-12-07）
+
+- 状态：待评审。
+- 动画会话：手机端三个主题共用一次 3 秒的动画，以 1 秒亮起、1 秒淡出、1 秒再次亮起，之后保持高亮。开启系统“减少动态效果”时直接显示最终高亮。沿用当前冰箱首页冻结稿、现有格位范围和各主题皮肤。前端全量测试 50 个文件、487 项通过，lint、生产构建和 `git diff --check` 通过。
+- 格位范围修正：按用户确认的边界统一拟物柜体的物品摆放、点击和高亮区域，排除边框并包含托板。沿用当前冰箱首页冻结稿和拟物插图。相邻格位在托板前沿底部交界。法式多门的跨柜腔格位保留一个按钮，左右分别摆放物品并避开中框。前端全量测试 50 个文件、487 项通过，lint、生产构建和 `git diff --check` 通过。
+- 前轮修正：根据 build 13 的真机反馈，拟物柜体高亮右边缘收进柜腔内，底边延至本格托板前沿下边，双腔中框截断高亮。提亮层置于物品图标上方，亮度系数从 `1.1` 调到 `1.25`。定向测试 184 项、前端 lint、生产构建及 `git diff --check` 通过。
+- 本次修正：原拟物高亮使用半透明黄色底色、白色内阴影和黄色外阴影。现使用 `backdrop-filter: brightness(1.1)` 提亮目标格位背后的原有插图，沿用柜体格位和门架的裁切轮廓。相关测试 174 项、前端 lint、生产构建及 `git diff --check` 通过。
+- 目标与范围：从跨冰箱搜索结果或过期物品列表点击冰箱位置后进入目标冰箱首页时，突出显示包含该物品的格位；拟物与卡通主题使用较亮背景模拟灯光照射，水墨主题使用浅灰背景。用户点击任意冰箱格位进入物品列表后清除高亮，不持久化格位记忆。
+- 需求基线：本次用户反馈；`frontend/src/App.tsx`、`frontend/src/InventorySearch.tsx`、`frontend/src/InventoryFlow.tsx`、`frontend/src/inventoryList.tsx`、`frontend/src/FridgeLayout.tsx`、`frontend/src/fridgeIllustrationPreview.tsx`；`docs/ui-design-specification.md`、`docs/functional-design-and-feasibility.md` §3.6、`docs/final-ui-designs.md` 中当前冰箱首页设计稿 `23329191-d0fa-48ca-a517-fe9ff3eab9b`。
+- 已完成：库存列表入口把冰箱 ID 与 `storage_slot_id` 一起传入首页导航；首页工作区保存一次性目标格位状态，首页任意格位点击进入物品列表时清除；共享冰箱预览为 DOM 和拟物插图分别增加目标格位高亮层，水墨使用浅灰背景，卡通和拟物使用亮色背景与光晕；补充首页预览高亮回归断言，并同步 §3.6 功能规则。
+- 验证：前端全量测试 50 个文件/483 项通过；`npm run --prefix frontend lint`、`npm run --prefix frontend build`、`git diff --check` 通过。生产构建生成 `frontend/dist` 产物，未发布。
+- 本地 Ad Hoc 构建：`0.2.14` build `13`，release `261207043455`。已验证 IPA 的深度签名、目标 iPhone 的描述文件授权和包内提亮样式，产物位于 `output/mobile-release-ios/build-13/`。
+- 未验证与下一步：本次修正尚未打包为 Ad Hoc IPA。待在 iPhone WebView 上复核三段动画、边框和托板交界的点击、物品摆放及前景提亮效果。
 
 ### iOS Ad Hoc 更新免登录安装（2026-12-02）
 
@@ -1362,7 +1395,7 @@
 - 下一步：新增功能时按 [文档入口](README.md) 先登记 `PR-*` 和 `RG-*`，再开始实现。
 ### FridgeBoard 0.2.14 前后端及移动端发布（2026-12-05）
 
-- 状态：进行中。
+- 状态：已发布；服务器/PWA、Android APK 和 iOS Ad Hoc IPA 均已完成，真机覆盖安装待验收。
 - 目标与范围：将当前工作区已完成的后端分类匹配修复、食谱剪切板原生桥接、低价值测试清理及相关文档变更发布为 `0.2.14`；服务器/PWA、Android 签名 APK 和 iOS Ad Hoc IPA 使用同一发布 release。
 - 需求基线：本次用户明确要求发布前后端并包含手机端新版本；沿用 `scripts/deploy-image.sh`、Android/iOS release workflow 和既有发布设计。
 - 预期验证：发布前后端及前端质量门禁、移动权限与脚本检查、版本/发布说明一致性、服务器数据库备份/镜像/健康检查，以及 Android/iOS workflow 产物与摘要；真机覆盖安装另行记录。

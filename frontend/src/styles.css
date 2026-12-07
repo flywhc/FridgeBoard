@@ -756,6 +756,19 @@ input, select, textarea { font-size: var(--font-body); }
 .open-fridge-slot:last-child { border-bottom: 0; }
 .open-fridge-slot:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--ink); outline-offset: -3px; }
 .fridge-preview-frame--home .open-fridge-slot { position: relative; display: block; overflow: hidden; }
+.fridge-preview-frame--home .open-fridge-slot.is-highlighted { z-index: 2; }
+.fridge-preview-frame--home .open-fridge-slot.is-highlighted::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: #D7D7D2;
+}
+[data-theme="cartoon"] .fridge-preview-frame--home .open-fridge-slot.is-highlighted::before {
+  background: #FFF2A8;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 80%), 0 0 14px rgb(255 225 110 / 72%);
+}
 .fridge-preview-frame--home .open-fridge-slot:active { background: var(--ink); }
 .fridge-preview-frame--home .open-fridge-slot:active .food-icon { filter: invert(1); }
 /* P9 备注：有内容时显示在食谱条目下方，空备注不占位。 */
@@ -2016,7 +2029,8 @@ input, select, textarea { font-size: var(--font-body); }
   background: transparent !important;
   color: var(--skeu-emboss-dark);
   box-shadow: none !important;
-  filter: url(#skeuomorphic-emboss);
+  /* iOS Safari may resolve an inline SVG URL filter after first paint and hide the filtered subtree. */
+  filter: none !important;
 }
 
 [data-theme="skeuomorphic"] .p9-list article.is-complete b,

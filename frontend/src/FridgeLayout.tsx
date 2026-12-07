@@ -8,11 +8,18 @@ import { useTheme } from './theme'
 import type { HorizontalSwipeHandlers } from './horizontalSwipe'
 
 export type FridgePreviewVariant = 'setup' | 'editor' | 'location' | 'home' | 'thumbnail'
-type SlotRenderContext = { layoutKind: LayoutZone['geometry']['layout_kind']; slotIndex: number; slotCount: number }
+export type SlotRenderContext = {
+  layoutKind: LayoutZone['geometry']['layout_kind']
+  slotIndex: number
+  slotCount: number
+  regionIndex?: number
+  regionCount?: number
+}
 type OpenFridgeProps = {
   layout: Layout
   activeZoneKey?: string
   activeSlotId?: string
+  highlightedSlotId?: string
   onSelect?: (key: string) => void
   onSelectSlot?: (slotId: string) => void
   renderSlot?: (slot: LayoutZone['slots'][number], context: SlotRenderContext) => ReactNode
@@ -42,7 +49,7 @@ function DoorPanel({ segments, label, mirrored = false, activeZoneKey, onSelect,
   })}</div>
 }
 
-export function OpenFridge({ layout, activeZoneKey, activeSlotId, onSelect, onSelectSlot, renderSlot }: OpenFridgeProps) {
+export function OpenFridge({ layout, activeZoneKey, activeSlotId, highlightedSlotId, onSelect, onSelectSlot, renderSlot }: OpenFridgeProps) {
   const plan = createFridgeRenderPlan(layout)
   const shellGeometry = plan.shell
   const shellColumns = shellGeometry.columns.map((value, index) => index % 2
@@ -57,11 +64,11 @@ export function OpenFridge({ layout, activeZoneKey, activeSlotId, onSelect, onSe
   const renderSlots = (zone: LayoutZone, slots = zone.slots) => slots.map((slot, index) => {
     const content = renderSlot?.(slot, { layoutKind: zone.geometry.layout_kind, slotIndex: index, slotCount: slots.length })
     const isSelected = slot.id === activeSlotId
-    const slotClassName = `open-fridge-slot${isSelected ? ' is-selected' : ''}`
+    const slotClassName = `open-fridge-slot${isSelected ? ' is-selected' : ''}${slot.id === highlightedSlotId ? ' is-highlighted' : ''}`
     const slotSelectionTrace = isSelected ? <span className="zone-light-trace zone-light-trace--inner" aria-hidden="true" /> : null
     return onSelectSlot
       ? <button type="button" className={slotClassName} key={slot.id} onClick={() => onSelectSlot(slot.id)} aria-label={`选择${zone.label} ${slot.key}`}>{slotSelectionTrace}{content}</button>
-      : <i className={isSelected ? 'is-selected' : undefined} key={index}>{content}</i>
+      : <i className={`${isSelected ? 'is-selected' : ''}${slot.id === highlightedSlotId ? ' is-highlighted' : ''}`.trim() || undefined} key={index}>{content}</i>
   })
   const activeZoneTrace = <span className="zone-light-trace" aria-hidden="true" />
   const slotCountLabel = (zone: LayoutZone) => zone.slots.length === 0 ? '不可用' : `${zone.slots.length} 格`
@@ -109,6 +116,6 @@ export function FridgePreviewFrame({ variant, className = '', ...props }: OpenFr
   const useIllustration = theme === 'skeuomorphic'
     && variant !== 'thumbnail'
   return <div className={classes} aria-hidden={variant === 'thumbnail' || undefined} data-fridge-renderer={useIllustration ? 'illustration' : 'dom'} {...swipeHandlers}>
-    {useIllustration ? <FridgeIllustrationPreview variant={variant} layout={openFridgeProps.layout} activeZoneKey={openFridgeProps.activeZoneKey} activeSlotId={openFridgeProps.activeSlotId} onSelect={openFridgeProps.onSelect} onSelectSlot={openFridgeProps.onSelectSlot} renderSlot={openFridgeProps.renderSlot} /> : fallback}
+    {useIllustration ? <FridgeIllustrationPreview variant={variant} layout={openFridgeProps.layout} activeZoneKey={openFridgeProps.activeZoneKey} activeSlotId={openFridgeProps.activeSlotId} highlightedSlotId={openFridgeProps.highlightedSlotId} onSelect={openFridgeProps.onSelect} onSelectSlot={openFridgeProps.onSelectSlot} renderSlot={openFridgeProps.renderSlot} /> : fallback}
   </div>
 }

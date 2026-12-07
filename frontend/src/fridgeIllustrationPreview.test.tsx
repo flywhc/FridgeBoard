@@ -100,6 +100,51 @@ describe('单门拟物门架边沿渲染契约', () => {
 })
 
 describe('拟物主题正式预览场景', () => {
+  it.each(['freezer-1', 'door-1'])('在物品层上方显示 %s 的高亮，清除目标后移除遮罩', highlightedSlotId => {
+    const props = {
+      layout: layout(),
+      variant: 'home' as const,
+      onSelectSlot: () => undefined,
+      renderSlot: () => createElement('span', null, '物品图标'),
+    }
+    const highlighted = renderToStaticMarkup(createElement(FridgeIllustrationPreview, { ...props, highlightedSlotId }))
+    const cleared = renderToStaticMarkup(createElement(FridgeIllustrationPreview, props))
+
+    expect(highlighted.match(/class="fridge-illustration-highlight"/g)).toHaveLength(1)
+    const buttonStyle = highlighted.match(new RegExp(`<button aria-label="[^"]* ${highlightedSlotId}"[^>]* style="([^"]+)"`))?.[1]
+    expect(buttonStyle).toBeDefined()
+    expect(highlighted).toContain(`class="fridge-illustration-highlight" style="${buttonStyle}"`)
+    expect(highlighted.indexOf('class="fridge-illustration-highlight"')).toBeGreaterThan(highlighted.lastIndexOf('物品图标'))
+    expect(cleared).not.toContain('fridge-illustration-highlight')
+  })
+
+  it('法式多门的跨柜腔格位共用一个按钮，两侧各自摆放并排除中框', () => {
+    const wide: Layout = {
+      ...layout(),
+      template_key: 'french_door',
+      zones: [
+        zone('left', 'cold', { geometry: { x: 0, y: 0, width: 50, height: 65, layout_kind: 'vertical' } }),
+        zone('right', 'cold', { geometry: { x: 50, y: 0, width: 50, height: 65, layout_kind: 'vertical' } }),
+        zone('freezer', 'frozen', { geometry: { x: 0, y: 65, width: 100, height: 35, layout_kind: 'vertical' } }),
+      ],
+    }
+    const markup = renderToStaticMarkup(createElement(FridgeIllustrationPreview, {
+      layout: wide,
+      variant: 'home',
+      highlightedSlotId: 'freezer-1',
+      onSelectSlot: () => undefined,
+      renderSlot: (slot, { regionIndex }) => `${slot.id} 区域 ${regionIndex}`,
+    }))
+    const buttons = markup.match(/<button aria-label="选择freezer freezer-1"[^>]*>.*?<\/button>/g)
+    expect(buttons).toHaveLength(1)
+    const [button] = buttons!
+    expect(button).toContain('freezer-1 区域 0')
+    expect(button).toContain('freezer-1 区域 1')
+    expect(button).toContain('clip-path:polygon(')
+    const style = button.match(/ style="([^"]+)"/)?.[1]
+    expect(markup).toContain(`class="fridge-illustration-highlight" style="${style}"`)
+  })
+
   it('启用首页、创建、编辑和位置选择大预览，缩略图保留 DOM', () => {
     const meta = { setAttribute: () => undefined }
     const documentRef = {

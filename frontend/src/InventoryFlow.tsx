@@ -39,7 +39,7 @@ function deduplicateCategories(items: Category[], keyOf: (item: Category) => str
 
 export function InventoryFlow({ layout, categories, icons, inventory, refrigerator, saving, initialSlotId, initialItemId, initialView = 'add', initialExpiryStatus, onBack, onSelectFridge, onRenameSlot, onCatalogChanged, onSave, onDelete, onMoveSelected, onDeleteSelected, onClassifySelected }: {
   layout: Layout; categories: Category[]; icons: Icon[]; inventory: InventoryBatch[]; refrigerator: Refrigerator; saving: boolean; onBack: () => void
-  onSelectFridge: (refrigerator: Refrigerator) => void
+  onSelectFridge: (refrigerator: Refrigerator, storageSlotId?: string) => void
   onRenameSlot?: (slotId: string, name: string) => Promise<string | null>
   initialSlotId?: string; initialItemId?: string; initialView?: 'add' | 'list' | 'edit' | 'recognition'; initialExpiryStatus?: InventoryExpiryStatus
   onCreateCategory: (parentId: string, name: string, iconKey: string) => Promise<Category | undefined>

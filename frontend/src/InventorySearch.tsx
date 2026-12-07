@@ -22,7 +22,7 @@ export function InventorySearch({ query, fridges, onBack, onSelectFridge, onOpen
   query: string
   fridges: Refrigerator[]
   onBack: () => void
-  onSelectFridge: (refrigerator: Refrigerator) => void
+  onSelectFridge: (refrigerator: Refrigerator, storageSlotId?: string) => void
   onOpenItem: (result: InventorySearchResult) => void
   onMoveSelected?: (items: InventoryBatch[], icons: Icon[]) => void
   onDeleteSelected?: (items: InventoryBatch[]) => Promise<boolean>

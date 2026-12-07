@@ -12,10 +12,9 @@ export type IllustrationSlot = IllustrationRect & {
   zoneLabel: string
   layoutKind: LayoutZone['geometry']['layout_kind']
   temperatureMode: LayoutZone['temperature_mode']
-  contentY?: number
-  contentHeight?: number
 }
 
+export type IllustrationCabinetSlot = IllustrationSlot & { regions: IllustrationRect[] }
 export type IllustrationDoorSlot = IllustrationSlot & { polygon: IllustrationPoint[]; isSegmentBoundary?: boolean }
 
 export type IllustrationDoorRack = {
@@ -27,6 +26,11 @@ export type IllustrationDoorRack = {
 }
 
 export type IllustrationShelfMaterial = 'glass' | 'white'
+
+export const WHITE_SHELF_FRONT_HEIGHT = 18
+export const GLASS_SHELF_FRONT_STROKE = 9
+export const CABINET_DIVIDER_WIDTH = 10
+const SINGLE_CAVITY_RIGHT_INSET = 17
 
 export type IllustrationShelf = {
   slotId: string
@@ -59,7 +63,7 @@ export type FridgeIllustrationPlan = {
   cavity: IllustrationRect
   cavities: IllustrationRect[]
   shellAsset: 'single-cavity' | 'dual-cavity'
-  cabinetSlots: IllustrationSlot[]
+  cabinetSlots: IllustrationCabinetSlot[]
   cabinetShelves: IllustrationShelf[]
   cabinetDividers: IllustrationCabinetDivider[]
   doors: IllustrationDoor[]
@@ -203,7 +207,7 @@ function cabinetShelves(slots: IllustrationSlot[], cavities: IllustrationRect[],
     ]
     const frontEdge: [IllustrationPoint, IllustrationPoint] = [
       { x: Math.max(cavity.x - 2, segmentLeft - 2), y: y + depth * .58 },
-      { x: Math.min(cavity.x + cavity.width - 17, segmentRight - 17), y: y + depth * .58 },
+      { x: segmentRight - SINGLE_CAVITY_RIGHT_INSET, y: y + depth * .58 },
     ]
     if (cavities.length === 2) {
       const dividerEdgeX = cavityIndex === 0 ? cavity.x + cavity.width - 7 : cavity.x + 9
@@ -247,20 +251,30 @@ function shelfBoundaryY(shelf: IllustrationShelf): number {
   return shelf.rearEdge[0].y + (shelf.frontEdge[0].y - shelf.rearEdge[0].y) * .42
 }
 
-function cabinetContentSlots(slots: IllustrationSlot[], shelves: IllustrationShelf[], templateKey: Layout['template_key']): IllustrationSlot[] {
-  if (templateKey !== 'three_door') return slots
-  return slots.map(slot => {
-    const upperShelf = shelves.find(shelf => Math.abs(shelfBoundaryY(shelf) - slot.y) < .1)
-    const lowerShelf = shelves.find(shelf => Math.abs(shelfBoundaryY(shelf) - (slot.y + slot.height)) < .1)
-    const contentY = upperShelf
-      ? upperShelf.frontEdge[0].y + (upperShelf.material === 'white' ? 18 : 9)
-      : slot.y
-    const contentBottom = lowerShelf?.rearEdge[0].y ?? slot.y + slot.height
-    return {
-      ...slot,
-      contentY,
-      contentHeight: Math.max(1, contentBottom - contentY),
+/** 每格包含下方托板，上下两格在托板前沿底部交界。 */
+function cabinetSlotRegions(scene: IllustrationScene, slot: IllustrationSlot, shelves: IllustrationShelf[], dividers: IllustrationCabinetDivider[]): IllustrationRect[] {
+  const boundary = slot.y + slot.height
+  return scene.cavities.flatMap((cavity, index) => {
+    const rightInset = scene.shellAsset === 'single-cavity' ? SINGLE_CAVITY_RIGHT_INSET : index === 0 ? 5 : 14
+    const divider = dividers.find(frame => frame.y < boundary && frame.y + frame.height > slot.y)
+    const halfDivider = CABINET_DIVIDER_WIDTH / 2
+    const startsAtDivider = divider && Math.abs(divider.x - slot.x) < .1
+    const endsAtDivider = divider && Math.abs(divider.x - (slot.x + slot.width)) < .1
+    const x = Math.max(slot.x + (startsAtDivider ? halfDivider : 0), cavity.x)
+    const right = Math.min(slot.x + slot.width - (endsAtDivider ? halfDivider : 0), cavity.x + cavity.width - rightInset)
+    if (right <= x) return []
+
+    const shelfBottomAt = (y: number) => {
+      const shelf = shelves.find(shelf =>
+        Math.abs(shelfBoundaryY(shelf) - y) < .1
+        && shelf.frontEdge[0].x < right && shelf.frontEdge[1].x > x,
+      )
+      if (!shelf) return y
+      return shelf.frontEdge[0].y + (shelf.material === 'white' ? WHITE_SHELF_FRONT_HEIGHT : GLASS_SHELF_FRONT_STROKE / 2)
     }
+    const top = shelfBottomAt(slot.y)
+    const bottom = shelfBottomAt(boundary)
+    return bottom > top ? [{ x, y: top, width: right - x, height: bottom - top }] : []
   })
 }
 
@@ -275,7 +289,7 @@ function cabinetDividers(renderPlan: FridgeRenderPlan, scene: IllustrationScene,
       const lowerBoundary = upperBoundary + scene.cavity.height * band.height / 100
       const upperShelf = shelves.find(shelf => Math.abs(shelfBoundaryY(shelf) - upperBoundary) < .1)
       const lowerShelf = shelves.find(shelf => Math.abs(shelfBoundaryY(shelf) - lowerBoundary) < .1)
-      const y = upperShelf ? upperShelf.frontEdge[0].y + 18 : rect.y
+      const y = upperShelf ? upperShelf.frontEdge[0].y + WHITE_SHELF_FRONT_HEIGHT : rect.y
       const bottom = lowerShelf?.frontEdge[0].y ?? rect.y + rect.height
       return { x: rect.x + rect.width / slotCount, y, height: Math.max(1, bottom - y) }
     }))
@@ -372,8 +386,11 @@ export function createFridgeIllustrationPlan(layout: Layout): FridgeIllustration
     ? renderPlan.cabinetBands.slice(0, -1).map(band => scene.cavity.y + scene.cavity.height * (band.top + band.height) / 100)
     : []
   const shelves = cabinetShelves(cabinetSlotsList, scene.cavities, whiteBoundaryYs)
-  const contentSlots = cabinetContentSlots(cabinetSlotsList, shelves, layout.template_key)
   const dividers = cabinetDividers(renderPlan, scene, layout.template_key, shelves)
+  const cabinetSlotsWithRegions = cabinetSlotsList.map(slot => ({
+    ...slot,
+    regions: cabinetSlotRegions(scene, slot, shelves, dividers),
+  }))
   const doors = scene.doorPlanes.map(plane => {
     const segments = plane.side === 'left' ? renderPlan.doorPanels.left : renderPlan.doorPanels.right
     const slots = doorSlots(segments, plane.inner)
@@ -390,7 +407,7 @@ export function createFridgeIllustrationPlan(layout: Layout): FridgeIllustration
     cavity: scene.cavity,
     cavities: scene.cavities,
     shellAsset: scene.shellAsset,
-    cabinetSlots: contentSlots,
+    cabinetSlots: cabinetSlotsWithRegions,
     cabinetShelves: shelves,
     cabinetDividers: dividers,
     doors,
