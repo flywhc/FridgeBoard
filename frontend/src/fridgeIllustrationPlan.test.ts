@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Layout, LayoutZone } from './appTypes'
-import { CABINET_DIVIDER_WIDTH, createFridgeIllustrationPlan, GLASS_SHELF_FRONT_STROKE, WHITE_SHELF_FRONT_HEIGHT } from './fridgeIllustrationPlan'
+import { CABINET_DIVIDER_WIDTH, createFridgeIllustrationPlan } from './fridgeIllustrationPlan'
 
 function zone(key: string, y: number, height: number, temperatureMode: 'cold' | 'frozen', options: { door?: boolean; slots?: number; geometry?: LayoutZone['geometry'] } = {}): LayoutZone {
   return {
@@ -62,11 +62,9 @@ describe('单门拟物位图母版计划', () => {
       const slot = plan.cabinetSlots.find(slot => slot.id === shelf.slotId)!
       const [rect] = slot.regions
       const [next] = plan.cabinetSlots[plan.cabinetSlots.indexOf(slot) + 1].regions
-      const frontHeight = shelf.material === 'white' ? WHITE_SHELF_FRONT_HEIGHT : GLASS_SHELF_FRONT_STROKE / 2
-
       expect(rect.x + rect.width).toBeCloseTo(shelf.frontEdge[1].x)
       expect(rect.x + rect.width).toBeLessThan(slot.x + slot.width)
-      expect(rect.y + rect.height).toBeCloseTo(shelf.frontEdge[0].y + frontHeight)
+      expect(rect.y + rect.height).toBeCloseTo(shelf.frontEdge[0].y)
       expect(next.y).toBeCloseTo(rect.y + rect.height)
     }
 
@@ -85,6 +83,9 @@ describe('单门拟物位图母版计划', () => {
     expect(plan.doors[0].slots[0].polygon[0].x).toBeLessThan(plan.doors[0].slots[0].polygon[1].x)
     expect(plan.doors[0].slots[0].polygon[0].x).toBe(630)
     expect(plan.doors[0].slots[0].polygon[1].x).toBe(886)
+    expect(plan.doors[0].slots.every(slot =>
+      slot.polygon[0].y === slot.polygon[1].y && slot.polygon[3].y === slot.polygon[2].y,
+    )).toBe(true)
     expect(plan.doors[0].inner[1].y).toBeLessThan(plan.doors[0].inner[0].y)
     expect(plan.doors[0].inner[2].y - plan.doors[0].inner[1].y).toBeGreaterThan(plan.doors[0].inner[3].y - plan.doors[0].inner[0].y)
   })
@@ -189,7 +190,7 @@ describe('单门拟物位图母版计划', () => {
     const [[left], [right]] = plan.cabinetSlots.filter(slot => slot.zoneKey === 'middle').map(slot => slot.regions)
     expect(left.x + left.width).toBe(plan.cabinetDividers[0].x - CABINET_DIVIDER_WIDTH / 2)
     expect(right.x).toBe(plan.cabinetDividers[0].x + CABINET_DIVIDER_WIDTH / 2)
-    expect(left.y + left.height).toBe(lowerWhiteShelf.frontEdge[0].y + WHITE_SHELF_FRONT_HEIGHT)
+    expect(left.y + left.height).toBe(lowerWhiteShelf.frontEdge[0].y)
     expect(right.y + right.height).toBe(left.y + left.height)
   })
 

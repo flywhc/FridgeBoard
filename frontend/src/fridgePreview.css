@@ -138,13 +138,13 @@
 @media (prefers-reduced-motion: no-preference) {
   .fridge-illustration-highlight,
   .fridge-preview-frame--home .open-fridge-slot.is-highlighted::before {
-    animation: fridge-slot-highlight 3s ease-in-out both;
+    animation: fridge-slot-highlight 2s ease-in-out infinite;
   }
 }
 
 @keyframes fridge-slot-highlight {
-  0%, 66.6667% { opacity: 0; }
-  33.3333%, 100% { opacity: 1; }
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
 }
 
 .fridge-illustration-slot.is-door-slot .p7-food-cluster {

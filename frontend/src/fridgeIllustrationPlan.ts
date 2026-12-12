@@ -270,7 +270,7 @@ function cabinetSlotRegions(scene: IllustrationScene, slot: IllustrationSlot, sh
         && shelf.frontEdge[0].x < right && shelf.frontEdge[1].x > x,
       )
       if (!shelf) return y
-      return shelf.frontEdge[0].y + (shelf.material === 'white' ? WHITE_SHELF_FRONT_HEIGHT : GLASS_SHELF_FRONT_STROKE / 2)
+      return shelf.frontEdge[0].y
     }
     const top = shelfBottomAt(slot.y)
     const bottom = shelfBottomAt(boundary)
@@ -314,7 +314,12 @@ function doorSlots(segments: FridgeDoorSegment[], inner: IllustrationPoint[]): I
     return segment.slots.map((slot, index) => {
       const top = (segment.top + segment.height * index / count) / 100
       const bottom = (segment.top + segment.height * (index + 1) / count) / 100
-      const polygon = [mapDoorPoint(inner, 0, top), mapDoorPoint(inner, 1, top), mapDoorPoint(inner, 1, bottom), mapDoorPoint(inner, 0, bottom)]
+      const leftTop = mapDoorPoint(inner, 0, top)
+      const rightTop = mapDoorPoint(inner, 1, top)
+      const rightBottom = mapDoorPoint(inner, 1, bottom)
+      const leftBottom = mapDoorPoint(inner, 0, bottom)
+      // 门体左右边缘有透视斜率，但分格上下沿要与对应隔板保持同一水平线。
+      const polygon = [leftTop, { ...rightTop, y: leftTop.y }, { ...rightBottom, y: leftBottom.y }, leftBottom]
       const xs = polygon.map(point => point.x)
       const ys = polygon.map(point => point.y)
       return {
