@@ -1,10 +1,11 @@
 # FridgeBoard 0.2.16 前后端及移动端发布（2026-12-15）
 
-- 状态：进行中。
+- 状态：进行中（Android 已发布；服务器与 iOS 待完成）。
 - 目标与范围：将当前 `main` 分支自 `v0.2.15` 以来的改动发布为 `0.2.16`，覆盖服务器/PWA、Android 正式签名 APK 和 iOS Ad Hoc IPA；使用同一 release 标识并完成产物、健康检查和发布元数据校验。
 - 需求基线：本次用户明确要求发布新版本并包含 iOS、Android；当前 `frontend/package.json` 版本为 `0.2.15`，按项目约定递增补丁版本至 `0.2.16`；沿用 `scripts/publish-release.sh`、`scripts/deploy-image.sh`、Android/iOS release workflow 和移动端发布设计。
 - 预期验证：更新版本与发布说明，运行发布 smoke 和受影响质量门禁；生成统一 release，完成服务器备份/镜像/健康检查、Android APK 与 iOS IPA 构建校验、GitHub Release/门户元数据核对。
-- 未验证：发布前尚未开始；真机覆盖安装和人工业务回归不作为本次自动发布的既定完成条件，发布后记录实际结果。
+- 已完成：版本提交 `33a48f7fd5ec9e0ba5cd1f14f2a281152e300a67`、标签 `v0.2.16` 与统一 release `261214175720` 已创建并推送；后端 277 项、前端 513 项、smoke 38 项、lint、生产构建、移动权限审查和差异检查通过。Android workflow `49354927075` 成功，签名 APK `FridgeBoard-0.2.16-android-1797271040.apk`，7,493,732 字节，SHA-256 `61360ed33c4bda6903209cbffe439821e2399046222975a32993cef4e2196df7`；GitHub Release 与 Android 更新元数据已对齐。
+- 阻塞与未验证：服务器部署在归档传输阶段及后续重试均因 SSH `107.174.152.245:22` 在 banner 前被远端关闭，公网 `/healthz` 仍为 200，未确认新版本已部署；iOS 首次 workflow `49354927014` 因缺少 `FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_BASE64` 失败，已补充本机正确 Widget Ad Hoc profile 到仓库 Secret，重跑 workflow `49356600642` 当前排队中。真机覆盖安装和人工业务回归待移动包完成后执行。
 
 ## 拟物食材摆放与高亮共用边界（2026-12-15）
 
