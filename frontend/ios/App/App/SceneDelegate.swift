@@ -38,6 +38,7 @@ private final class FridgeBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SecureSessionPlugin())
         bridge?.registerPluginInstance(DeepLinkPlugin())
+        bridge?.registerPluginInstance(RecipeWidgetPlugin())
         bridge?.registerPluginInstance(NativeCapabilitiesPlugin())
     }
 }

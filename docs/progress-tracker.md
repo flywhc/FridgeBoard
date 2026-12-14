@@ -7,6 +7,15 @@
 - 验证：前端全量 51 个文件、492 项通过，lint、生产构建、移动端权限检查和 `git diff --check` 通过。同步前端构建产物后，Android `testDebugUnitTest assembleDebug` 和 iOS `iphoneos` 无签名构建通过。已检查 APK 包含快捷方式资源及新版识别页面，iOS 构建生成 App Intents 元数据。
 - 未验证与下一步：当前没有可用的连接真机，待验证 iOS 快捷指令动作发现及跨 App 截屏输入、Android 系统分享授权及桌面行为、双端实际订单识别与取消。未执行指定视口核验或正式发布。
 
+## iOS「今日食谱打卡」主屏幕小组件（2026-12-14）
+
+- 状态：待评审（P9）。
+- 目标与范围：将 Android 今日食谱打卡移植到 iOS 主屏幕，覆盖实例绑定与食材开关、食谱快照、刷新、完成与撤销、周进度、失权清理及食谱深链。
+- 需求与设计基线：本次用户请求、功能设计 §9.6、当前 Android `recipe_widget.xml`、行布局及拟物资源。最终设计注册表未登记独立小组件稿，进入 App 后的食谱页沿用冻结稿 `b2e77ba8-52dd-4722-8e89-accdf9f3569f`。
+- 已完成：iOS 17+ 小号、中号 WidgetKit 扩展，复用 Android 拟物素材。按确认方案提供可点击的咖啡色页点和上下箭头。App 与扩展共用生产会话刷新；iOS 15 仍可运行主 App。发布脚本支持分别签名 App 和扩展。
+- 验证：Swift 规则检查、前端全量测试 50 文件共 489 项、lint、生产构建及 Capacitor sync 通过。iOS 模拟器及未签名设备 Release 构建通过，模拟器安装并注册扩展；发布工作流既有 6 项测试、YAML 与 shell 语法、双描述文件 dry-run 和差异检查通过。
+- 未验证：系统小组件添加、换绑、两种尺寸视觉、分页及真实账号在线打卡链路待验收。Ad Hoc 真机安装需要启用 App Group 的主 App 和扩展描述文件。
+
 ### 杂粮与杂粮饭分类匹配修复（2026-12-05）
 
 - 状态：完成，待评审。
@@ -1298,6 +1307,7 @@
 | iOS PWA/Android/iOS App 首次 SSO 登录回跳 | 已发布 0.2.9；自动化、生产健康检查与 Android 签名发布通过；真实设备端到端待验收 | 本会话记录、`frontend/src/App.tsx`、`backend/fridgeboard/main.py`、移动端部署设计 |
 | iOS 首次启动联网授权恢复 | 待评审；前端 477 项及 iOS 模拟器编译通过，真机授权待验收 | 本会话记录、首次使用流程设计 |
 | Android 首次启动认证状态异常与登录/注册入口（RG-023） | 待评审；前端 458 项通过，首装 APK 模拟器复现已修复 | 本会话记录、`frontend/src/App.tsx`、`frontend/src/startupRefrigerator.ts` |
+| iOS「今日食谱打卡」主屏幕小组件（P9） | 待评审；构建及模拟器扩展注册通过，系统交互和真机签名待验收 | 本会话记录、功能设计 §9.6 |
 | Android 小组件标准列表、点击路由与咖啡色滚动条（PR-080/RG-022） | 待评审；缺货食材已置前并移除缺少数量文案，前端/Android JVM/Debug 构建通过；真实 Launcher 验收待有设备后执行 | 本会话记录、功能设计 §9.6、回归矩阵 |
 | Android 系统小组件添加页预览演示数据 | 待评审；Android 单测、Debug 构建及 Pixel Launcher 预览验证通过 | 本会话记录、`recipe_widget_info.xml`、`recipe_widget_preview.xml` |
 | FridgeBoard `0.2.1` 生产与 Android APK 发布 | 已完成（versionCode `1700000017`） | [发布说明](releases/v0.2.1.md)、本会话记录 |

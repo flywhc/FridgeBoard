@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Capacitor } from '@capacitor/core'
+import { appRuntime } from './runtime'
 
 const secureSession = vi.hoisted(() => ({
   clearMobileSession: vi.fn(),
   readMobileSession: vi.fn(),
+  refreshIosOwner: vi.fn(),
   resetMobileSecureStorage: vi.fn(),
   writeMobileSession: vi.fn(),
 }))
@@ -34,6 +37,20 @@ import {
 import { request } from './appApi'
 
 describe('Capacitor 长期登录恢复', () => {
+  it('iOS 原生刷新复用小组件的会话锁和共享 Keychain', async () => {
+    const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios')
+    const origin = appRuntime.apiOrigin
+    appRuntime.apiOrigin = 'https://fridge.flycn.fyi'
+    secureSession.refreshIosOwner.mockResolvedValueOnce('ios-access')
+    try {
+      await expect(refreshMobileSession('short-lived-access-token')).resolves.toBe('ios-access')
+      expect(secureSession.refreshIosOwner).toHaveBeenCalledWith('short-lived-access-token')
+      expect(secureSession.writeMobileSession).not.toHaveBeenCalled()
+    } finally {
+      appRuntime.apiOrigin = origin
+      platform.mockRestore()
+    }
+  })
   beforeEach(() => {
     const values = new Map<string, string>()
     vi.stubGlobal('localStorage', {
