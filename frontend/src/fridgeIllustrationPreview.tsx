@@ -2,8 +2,10 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { Layout, LayoutZone } from './appTypes'
 import singleCavityShellAsset from './assets/fridge/empty-fridge-soft3d-top-freezer-single.webp'
 import dualCavityShellAsset from './assets/fridge/empty-fridge-soft3d-wide-double-door-v1.webp'
+import lowerCavityAsset from './assets/fridge/french-door-lower-cavity.webp'
+import pillarAsset from './assets/fridge/french-door-pillar.webp'
 import type { FridgePreviewVariant, SlotRenderContext } from './FridgeLayout'
-import { CABINET_DIVIDER_WIDTH, createFridgeIllustrationPlan, GLASS_SHELF_FRONT_STROKE, polygonPoints, WHITE_SHELF_FRONT_HEIGHT, type IllustrationCabinetDivider, type IllustrationDoorRack, type IllustrationRect, type IllustrationCabinetSlot, type IllustrationDoorSlot, type IllustrationPoint } from './fridgeIllustrationPlan'
+import { CABINET_DIVIDER_WIDTH, createFridgeIllustrationPlan, GLASS_SHELF_FRONT_STROKE, polygonPoints, WHITE_SHELF_FRONT_HEIGHT, type IllustrationCabinetDivider, type IllustrationDoorRack, type IllustrationRect, type IllustrationCabinetSlot, type IllustrationDoorOverlaySlot, type IllustrationPoint } from './fridgeIllustrationPlan'
 
 type FridgeIllustrationPreviewProps = {
   layout: Layout
@@ -17,7 +19,7 @@ type FridgeIllustrationPreviewProps = {
 }
 
 type SlotOverlay = {
-  slot: IllustrationCabinetSlot | IllustrationDoorSlot
+  slot: IllustrationCabinetSlot | IllustrationDoorOverlaySlot
   style: CSSProperties
   contentRegions: CSSProperties[]
 }
@@ -59,26 +61,24 @@ function clippedOverlayStyle(slot: IllustrationRect, polygon: IllustrationPoint[
   return { ...overlayStyle(slot, width, height), clipPath: `polygon(${points})` }
 }
 
-function cabinetOverlay(regions: IllustrationRect[], width: number, height: number) {
-  const [left, right] = regions
-  if (!right) return { style: overlayStyle(left, width, height), contentRegions: [] }
+function polygonBounds(polygon: IllustrationPoint[]): IllustrationRect {
+  const xs = polygon.map(point => point.x)
+  const ys = polygon.map(point => point.y)
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
+}
 
-  const y = Math.min(left.y, right.y)
-  const bounds = {
-    x: left.x, y, width: right.x + right.width - left.x,
-    height: Math.max(left.y + left.height, right.y + right.height) - y,
-  }
-  // 沿同一路径往返连接两侧轮廓，保留一个可聚焦按钮，同时排除中框的点击范围。
-  const polygon = regions.flatMap(rect => [
-    { x: rect.x, y: rect.y },
-    { x: rect.x + rect.width, y: rect.y },
-    { x: rect.x + rect.width, y: rect.y + rect.height },
-    { x: rect.x, y: rect.y + rect.height },
-    { x: rect.x, y: rect.y },
-  ])
+function cabinetOverlay(regions: IllustrationPoint[][], width: number, height: number) {
+  // 各柜腔轮廓闭合后以零宽连线相接，保留一个按钮并避开中框。
+  const polygon = regions.length === 1 ? regions[0] : regions.flatMap(region => [...region, region[0]])
+  const bounds = polygonBounds(polygon)
   return {
     style: clippedOverlayStyle(bounds, polygon, width, height),
-    contentRegions: regions.map(rect => overlayStyle({ ...rect, x: rect.x - bounds.x, y: rect.y - bounds.y }, bounds.width, bounds.height)),
+    contentRegions: regions.length === 1 ? [] : regions.map(region => {
+      const rect = polygonBounds(region)
+      return overlayStyle({ ...rect, x: rect.x - bounds.x, y: rect.y - bounds.y }, bounds.width, bounds.height)
+    }),
   }
 }
 
@@ -90,10 +90,10 @@ export function FridgeIllustrationPreview({ layout, variant, activeZoneKey, acti
   const { width, height } = plan.viewBox
   const layoutSlot = new Map(layout.zones.flatMap(zone => zone.slots.map(slot => [slot.id, slot] as const)))
   const overlays = allSlots.flatMap<SlotOverlay>(slot => {
-    if ('polygon' in slot) return [{ slot, style: clippedOverlayStyle(slot, slot.polygon, width, height), contentRegions: [] }]
+    if ('polygon' in slot) return [{ slot, style: clippedOverlayStyle(polygonBounds(slot.polygon), slot.polygon, width, height), contentRegions: [] }]
     return slot.regions.length ? [{ slot, ...cabinetOverlay(slot.regions, width, height) }] : []
   })
-  const highlighted = variant === 'home' ? overlays.find(({ slot }) => slot.id === highlightedSlotId) : undefined
+  const highlightStyle = variant === 'home' ? overlays.find(({ slot }) => slot.id === highlightedSlotId)?.style : undefined
   const renderOverlaySlot = ({ slot, style, contentRegions }: SlotOverlay) => {
     const source = layoutSlot.get(slot.id)
     if (!source) return null
@@ -108,7 +108,7 @@ export function FridgeIllustrationPreview({ layout, variant, activeZoneKey, acti
         {renderSlot?.(source, { ...context, regionIndex, regionCount: contentRegions.length })}
       </span>)
       : renderSlot?.(source, context)
-    const className = `fridge-illustration-slot${slot.id === activeSlotId || slot.zoneKey === activeZoneKey ? ' is-active' : ''}${'polygon' in slot ? ' is-door-slot' : ''}`
+    const className = `fridge-illustration-slot${slot.id === activeSlotId || slot.zoneKey === activeZoneKey ? ' is-active' : ''}`
     if (onSelectSlot) {
       return <button aria-label={`选择${slot.zoneLabel} ${slot.key}`} className={className} key={slot.id} onClick={() => onSelectSlot(slot.id)} style={style} type="button">{content}</button>
     }
@@ -130,17 +130,39 @@ export function FridgeIllustrationPreview({ layout, variant, activeZoneKey, acti
       <defs>
         <linearGradient id="soft-glass" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ffffff" stopOpacity=".18" /><stop offset=".52" stopColor="#fbffff" stopOpacity=".28" /><stop offset="1" stopColor="#edf8f5" stopOpacity=".42" /></linearGradient>
         <linearGradient id="soft-white-shelf-top" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#c7c0b4" stopOpacity=".62" /><stop offset=".2" stopColor="#d8d1c6" stopOpacity=".68" /><stop offset=".62" stopColor="#e1dbd1" stopOpacity=".86" /><stop offset="1" stopColor="#e8e2d8" /></linearGradient>
+        {plan.lowerCavity && <>
+          <linearGradient id="french-door-divider-front" x2="0" y2="1"><stop stopColor="#fffefa" /><stop offset=".65" stopColor="#f5efe5" /><stop offset="1" stopColor="#cfc5b6" /></linearGradient>
+          <filter id="french-door-divider-shadow" x="-5%" y="-100%" width="110%" height="320%"><feGaussianBlur stdDeviation="7" /></filter>
+        </>}
         <linearGradient id="cabinet-divider-shadow-left" x1="1" x2="0" y1="0" y2="0"><stop offset="0" stopColor="#4d4b43" stopOpacity=".42" /><stop offset="1" stopColor="#4d4b43" stopOpacity="0" /></linearGradient>
         <linearGradient id="cabinet-divider-shadow-right" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#4d4b43" stopOpacity=".42" /><stop offset="1" stopColor="#4d4b43" stopOpacity="0" /></linearGradient>
         <filter id="shelf-shadow" height="220%" width="120%" x="-10%" y="-60%"><feDropShadow dx="0" dy="5" floodColor="#4d4b43" floodOpacity=".22" stdDeviation="4" /></filter>
         <filter id="rack-bottom-shadow" height="500%" width="120%" x="-10%" y="-200%"><feGaussianBlur stdDeviation="3" /></filter>
       </defs>
       <image href={shellAsset} height={plan.viewBox.height} width={plan.viewBox.width} />
+      {plan.lowerCavity && <image href={lowerCavityAsset} {...plan.lowerCavity} preserveAspectRatio="none" />}
       {plan.cabinetShelves.map((shelf, shelfIndex) => shelf.material === 'white'
         ? <g className="fridge-illustration-shelf fridge-illustration-shelf--white" key={`shelf-${shelf.slotId}-${shelfIndex}`}>
+          {plan.lowerCavity && <rect
+            fill="#4d4b43"
+            opacity=".32"
+            filter="url(#french-door-divider-shadow)"
+            x={shelf.frontEdge[0].x + 8}
+            y={shelf.frontEdge[0].y + 6}
+            width={shelf.frontEdge[1].x - shelf.frontEdge[0].x - 16}
+            height={WHITE_SHELF_FRONT_HEIGHT + 4}
+          />}
           <polygon fill="url(#soft-white-shelf-top)" points={polygonPoints(shelf.polygon)} stroke="none" />
+          {plan.lowerCavity && <image
+            href={pillarAsset}
+            x={plan.cavities[0].x + plan.cavities[0].width - 19}
+            y={shelf.rearEdge[0].y}
+            width={77}
+            height={shelf.frontEdge[0].y - shelf.rearEdge[0].y}
+            preserveAspectRatio="none"
+          />}
           <polygon
-            fill="#f5f1e8"
+            fill={plan.lowerCavity ? 'url(#french-door-divider-front)' : '#f5f1e8'}
             points={polygonPoints([
               shelf.frontEdge[0],
               shelf.frontEdge[1],
@@ -161,6 +183,6 @@ export function FridgeIllustrationPreview({ layout, variant, activeZoneKey, acti
     <div className="fridge-illustration-overlay" aria-label="冰箱布局交互">
       {overlays.map(renderOverlaySlot)}
     </div>
-    {highlighted && <span aria-hidden="true" className="fridge-illustration-highlight" style={highlighted.style} />}
+    {highlightStyle && <span aria-hidden="true" className="fridge-illustration-highlight" style={highlightStyle} />}
   </div>
 }

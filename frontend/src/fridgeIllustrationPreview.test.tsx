@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Layout, LayoutZone } from './appTypes'
 import { FridgePreviewFrame } from './FridgeLayout'
 import { FridgeIllustrationPreview } from './fridgeIllustrationPreview'
+import { createFridgeIllustrationPlan, WHITE_SHELF_FRONT_HEIGHT } from './fridgeIllustrationPlan'
 import { setTheme } from './theme'
 
 function zone(key: string, temperatureMode: 'cold' | 'frozen', options: { door?: boolean; slots?: number; geometry?: LayoutZone['geometry'] } = {}): LayoutZone {
@@ -28,6 +29,18 @@ function layout(): Layout {
       zone('refrigerator', 'cold', { slots: 3, geometry: vertical(40, 60) }),
       zone('door_freezer', 'frozen', { door: true, slots: 1, geometry: vertical(0, 40) }),
       zone('door', 'cold', { door: true, slots: 4, geometry: vertical(40, 60) }),
+    ],
+  }
+}
+
+function frenchDoorLayout(freezerSlots: number, upperSlots = 2): Layout {
+  return {
+    ...layout(),
+    template_key: 'french_door',
+    zones: [
+      zone('left', 'cold', { slots: upperSlots, geometry: { x: 0, y: 0, width: 50, height: 65, layout_kind: 'vertical' } }),
+      zone('right', 'cold', { slots: upperSlots, geometry: { x: 50, y: 0, width: 50, height: 65, layout_kind: 'vertical' } }),
+      zone('freezer', 'frozen', { slots: freezerSlots, geometry: { x: 0, y: 65, width: 100, height: 35, layout_kind: 'vertical' } }),
     ],
   }
 }
@@ -114,35 +127,152 @@ describe('拟物主题正式预览场景', () => {
     const buttonStyle = highlighted.match(new RegExp(`<button aria-label="[^"]* ${highlightedSlotId}"[^>]* style="([^"]+)"`))?.[1]
     expect(buttonStyle).toBeDefined()
     expect(highlighted).toContain(`class="fridge-illustration-highlight" style="${buttonStyle}"`)
+    expect(highlighted).toMatch(/class="fridge-illustration-highlight" style="[^"]*clip-path:polygon\(/)
     expect(highlighted.indexOf('class="fridge-illustration-highlight"')).toBeGreaterThan(highlighted.lastIndexOf('物品图标'))
     expect(cleared).not.toContain('fridge-illustration-highlight')
   })
 
-  it('法式多门的跨柜腔格位共用一个按钮，两侧各自摆放并排除中框', () => {
+  it('两侧门的搜索高亮沿各层门架倾斜，并尊重未分配格位的门区', () => {
+    const french = frenchDoorLayout(2)
+    french.zones.push(
+      zone('door', 'cold', { door: true, slots: 4, geometry: { x: 0, y: 0, width: 100, height: 45, layout_kind: 'vertical' } }),
+      zone('door_middle', 'cold', { door: true, slots: 0, geometry: { x: 0, y: 45, width: 100, height: 20, layout_kind: 'vertical' } }),
+      zone('door_freezer', 'frozen', { door: true, slots: 2, geometry: { x: 0, y: 65, width: 100, height: 35, layout_kind: 'vertical' } }),
+    )
+    const { doors, viewBox } = createFridgeIllustrationPlan(french)
+    for (const door of doors) {
+      expect(door.slots).toHaveLength(3)
+      for (const [index, slot] of door.slots.entries()) {
+        const markup = renderToStaticMarkup(createElement(FridgeIllustrationPreview, {
+          layout: french, variant: 'home', highlightedSlotId: slot.id, onSelectSlot: () => undefined,
+          renderSlot: item => `食材 ${item.id}`,
+        }))
+        const style = markup.match(/class="fridge-illustration-highlight" style="([^"]+)"/)![1]
+        const button = markup.match(new RegExp(`<button aria-label="[^"]* ${slot.id}"[^>]*>.*?</button>`))![0]
+        expect(button).toContain(`style="${style}"`)
+        expect(button).toContain(`食材 ${slot.id}`)
+        const [left, top, width, height] = Array.from(style.matchAll(/(?:left|top|width|height):([^;]+)%/g), match => Number(match[1]) / 100)
+        const points = Array.from(style.matchAll(/([-\d.e]+)% ([-\d.e]+)%/g), match => ({
+          x: (left + width * Number(match[1]) / 100) * viewBox.width,
+          y: (top + height * Number(match[2]) / 100) * viewBox.height,
+        }))
+        const [, , right, leftBottom] = door.racks[index].polygon
+        expect(points[2].y).toBeCloseTo(right.y)
+        expect(points[3].y).toBeCloseTo(leftBottom.y)
+        if (index === 1) {
+          expect(points[0].y).toBeCloseTo(door.racks[0].polygon[3].y + 2)
+          expect(points[1].y).toBeCloseTo(door.racks[0].polygon[2].y + 2)
+        }
+        if (index === 2) {
+          expect(points[0].y).toBeGreaterThan(door.racks[1].polygon[3].y)
+          expect(points[1].y).toBeGreaterThan(door.racks[1].polygon[2].y)
+        }
+      }
+    }
+  })
+
+  it.each([
+    ['单门玻璃隔板', layout(), 'freezer-2'],
+    ['单门白色隔板', layout(), 'refrigerator-2'],
+    ['法式多门通宽隔板', frenchDoorLayout(3), 'freezer-2'],
+  ] as const)('%s的食材与高亮共用同一轮廓', (_name, testLayout, highlightedSlotId) => {
+    const markup = renderToStaticMarkup(createElement(FridgeIllustrationPreview, {
+      layout: testLayout,
+      variant: 'home',
+      highlightedSlotId,
+      onSelectSlot: () => undefined,
+      renderSlot: item => `食材 ${item.id}`,
+    }))
+    const button = markup.match(new RegExp(`<button aria-label="[^"]* ${highlightedSlotId}"[^>]*>.*?</button>`))![0]
+    const style = markup.match(/class="fridge-illustration-highlight" style="([^"]+)"/)![1]
+    expect(button).toContain(`style="${style}"`)
+    expect(button).toContain(`食材 ${highlightedSlotId}`)
+  })
+
+  it.each([
+    ['单门顶部', layout(), 'freezer-1', true],
+    ['单门底部', layout(), 'refrigerator-3', false],
+    ['法式多门左上', frenchDoorLayout(2), 'left-1', true],
+    ['法式多门右上', frenchDoorLayout(2), 'right-1', true],
+    ['法式多门通宽底部', frenchDoorLayout(2), 'freezer-2', false],
+  ] as const)('%s高亮裁掉内胆外侧的两个角', (_name, testLayout, slotId, isTop) => {
+    const plan = createFridgeIllustrationPlan(testLayout)
+    const slot = plan.cabinetSlots.find(slot => slot.id === slotId)!
+    const [region] = slot.regions
+    const edge = isTop ? Math.min : Math.max
+    const ys = region.map(point => point.y)
+    const xs = region.map(point => point.x)
+    const atLeft = region.filter(point => point.x === Math.min(...xs)).map(point => point.y)
+    const atRight = region.filter(point => point.x === Math.max(...xs)).map(point => point.y)
+    expect(region.length).toBeGreaterThan(4)
+    expect(edge(...ys)).not.toBe(edge(...atLeft))
+    expect(edge(...ys)).not.toBe(edge(...atRight))
+    if (isTop) expect(Math.min(...ys)).toBeGreaterThan(plan.cavity.y)
+    if (slotId === 'refrigerator-3') expect(Math.max(...ys)).toBeGreaterThan(plan.cavity.y + plan.cavity.height)
+    const markup = renderToStaticMarkup(createElement(FridgeIllustrationPreview, {
+      layout: testLayout, variant: 'home', highlightedSlotId: slotId,
+    }))
+    expect(markup).toMatch(/class="fridge-illustration-highlight" style="[^"]*clip-path:polygon\(/)
+  })
+
+  it('法式多门冷冻格用同一个通宽区域摆放物品、点击和高亮', () => {
+    const markup = renderToStaticMarkup(createElement(FridgeIllustrationPreview, {
+      layout: frenchDoorLayout(2),
+      variant: 'home',
+      highlightedSlotId: 'freezer-1',
+      onSelectSlot: () => undefined,
+      renderSlot: slot => `食材 ${slot.id}`,
+    }))
+    const buttons = markup.match(/<button aria-label="选择freezer freezer-1"[^>]*>.*?<\/button>/g)
+    expect(buttons).toHaveLength(1)
+    const [button] = buttons!
+    expect(button.match(/食材 freezer-1/g)).toHaveLength(1)
+    const style = button.match(/ style="([^"]+)"/)?.[1]
+    expect(markup).toContain(`class="fridge-illustration-highlight" style="${style}"`)
+  })
+
+  it('跨双腔的格位保留两个食材区域，并和高亮共用排除中框的轮廓', () => {
     const wide: Layout = {
       ...layout(),
-      template_key: 'french_door',
-      zones: [
-        zone('left', 'cold', { geometry: { x: 0, y: 0, width: 50, height: 65, layout_kind: 'vertical' } }),
-        zone('right', 'cold', { geometry: { x: 50, y: 0, width: 50, height: 65, layout_kind: 'vertical' } }),
-        zone('freezer', 'frozen', { geometry: { x: 0, y: 65, width: 100, height: 35, layout_kind: 'vertical' } }),
-      ],
+      template_key: 'side_by_side',
+      zones: [zone('freezer', 'frozen', { geometry: { x: 0, y: 0, width: 100, height: 100, layout_kind: 'vertical' } })],
     }
     const markup = renderToStaticMarkup(createElement(FridgeIllustrationPreview, {
       layout: wide,
       variant: 'home',
       highlightedSlotId: 'freezer-1',
       onSelectSlot: () => undefined,
-      renderSlot: (slot, { regionIndex }) => `${slot.id} 区域 ${regionIndex}`,
+      renderSlot: (slot, context) => `${slot.id} 腔体 ${context.regionIndex}`,
     }))
-    const buttons = markup.match(/<button aria-label="选择freezer freezer-1"[^>]*>.*?<\/button>/g)
-    expect(buttons).toHaveLength(1)
-    const [button] = buttons!
-    expect(button).toContain('freezer-1 区域 0')
-    expect(button).toContain('freezer-1 区域 1')
-    expect(button).toContain('clip-path:polygon(')
-    const style = button.match(/ style="([^"]+)"/)?.[1]
-    expect(markup).toContain(`class="fridge-illustration-highlight" style="${style}"`)
+    const button = markup.match(/<button aria-label="选择freezer freezer-1"[^>]*>.*?<\/button>/)![0]
+    const style = markup.match(/class="fridge-illustration-highlight" style="([^"]+)"/)![1]
+    expect(button).toContain(`style="${style}"`)
+    expect(button).toContain('freezer-1 腔体 0')
+    expect(button).toContain('freezer-1 腔体 1')
+  })
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])('法式多门冷冻室配置 %i 格时使用通宽隔板且保留白色分界', count => {
+    const plan = createFridgeIllustrationPlan(frenchDoorLayout(count, count === 0 ? 0 : 3))
+    const cavity = plan.lowerCavity!
+    const center = cavity.x + cavity.width / 2
+    const spansCenter = (shelf: typeof plan.cabinetShelves[number]) => shelf.frontEdge[0].x < center && shelf.frontEdge[1].x > center
+    const [boundary, ...lowerShelves] = plan.cabinetShelves.filter(spansCenter)
+    expect(boundary.material).toBe('white')
+    expect(lowerShelves).toHaveLength(Math.max(0, count - 1))
+    expect(lowerShelves.every(shelf => shelf.material === 'glass')).toBe(true)
+    const freezerSlots = plan.cabinetSlots.filter(slot => slot.zoneKey === 'freezer')
+    expect(freezerSlots).toHaveLength(count)
+    expect(freezerSlots.every(({ regions }) =>
+      regions.length === 1 && regions[0].some(point => point.x < center) && regions[0].some(point => point.x > center),
+    )).toBe(true)
+    if (!count) return
+    expect(freezerSlots[0].regions[0][0].y).toBeCloseTo(boundary.frontEdge[0].y + WHITE_SHELF_FRONT_HEIGHT)
+    const upperShelves = plan.cabinetShelves.filter(shelf => !spansCenter(shelf))
+    expect(upperShelves).toHaveLength(4)
+    for (const shelf of upperShelves) {
+      const inner = shelf.frontEdge[1].x < center ? 1 : 0
+      expect(shelf.rearEdge[inner].x).toBe(shelf.frontEdge[inner].x)
+    }
   })
 
   it('启用首页、创建、编辑和位置选择大预览，缩略图保留 DOM', () => {

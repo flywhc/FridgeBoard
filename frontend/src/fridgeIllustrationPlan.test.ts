@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Layout, LayoutZone } from './appTypes'
-import { CABINET_DIVIDER_WIDTH, createFridgeIllustrationPlan } from './fridgeIllustrationPlan'
+import { CABINET_DIVIDER_WIDTH, createFridgeIllustrationPlan, GLASS_SHELF_FRONT_STROKE, WHITE_SHELF_FRONT_HEIGHT } from './fridgeIllustrationPlan'
 
 function zone(key: string, y: number, height: number, temperatureMode: 'cold' | 'frozen', options: { door?: boolean; slots?: number; geometry?: LayoutZone['geometry'] } = {}): LayoutZone {
   return {
@@ -55,21 +55,19 @@ describe('单门拟物位图母版计划', () => {
     expect(first.frontEdge[1].x).toBeLessThan(plan.cavity.x + plan.cavity.width)
   })
 
-  it('格位范围避开右边框，包含本格托板，并在托板下沿与下一格交界', () => {
+  it('格位轮廓避开右边框和上方托板前沿', () => {
     const plan = createFridgeIllustrationPlan(layout())
     const [glass, white] = ['glass', 'white'].map(material => plan.cabinetShelves.find(shelf => shelf.material === material)!)
     for (const shelf of [glass, white]) {
       const slot = plan.cabinetSlots.find(slot => slot.id === shelf.slotId)!
       const [rect] = slot.regions
       const [next] = plan.cabinetSlots[plan.cabinetSlots.indexOf(slot) + 1].regions
-      expect(rect.x + rect.width).toBeCloseTo(shelf.frontEdge[1].x)
-      expect(rect.x + rect.width).toBeLessThan(slot.x + slot.width)
-      expect(rect.y + rect.height).toBeCloseTo(shelf.frontEdge[0].y)
-      expect(next.y).toBeCloseTo(rect.y + rect.height)
+      expect(Math.max(...rect.map(point => point.x))).toBeCloseTo(shelf.frontEdge[1].x)
+      expect(Math.max(...rect.map(point => point.y))).toBeCloseTo(shelf.frontEdge[0].y)
+      expect(next[0].y).toBeCloseTo(shelf.frontEdge[0].y + (shelf.material === 'white'
+        ? WHITE_SHELF_FRONT_HEIGHT : GLASS_SHELF_FRONT_STROKE / 2))
     }
 
-    const [bottomRect] = plan.cabinetSlots.at(-1)!.regions
-    expect(bottomRect.y + bottomRect.height).toBeCloseTo(plan.cavity.y + plan.cavity.height)
   })
 
   it('把门格位映射为固定透视四边形且保持顺序', () => {
@@ -79,13 +77,10 @@ describe('单门拟物位图母版计划', () => {
     expect(plan.doors[0].slots.map(slot => slot.id)).toEqual([
       'door_freezer-1', 'door_freezer-2', 'door-1', 'door-2', 'door-3',
     ])
-    expect(plan.doors[0].slots.every(slot => slot.polygon.length === 4 && slot.width > 0 && slot.height > 0)).toBe(true)
+    expect(plan.doors[0].slots.every(slot => slot.polygon.length === 4 && slot.polygon[3].y > slot.polygon[0].y && slot.polygon[2].y > slot.polygon[1].y)).toBe(true)
     expect(plan.doors[0].slots[0].polygon[0].x).toBeLessThan(plan.doors[0].slots[0].polygon[1].x)
     expect(plan.doors[0].slots[0].polygon[0].x).toBe(630)
     expect(plan.doors[0].slots[0].polygon[1].x).toBe(886)
-    expect(plan.doors[0].slots.every(slot =>
-      slot.polygon[0].y === slot.polygon[1].y && slot.polygon[3].y === slot.polygon[2].y,
-    )).toBe(true)
     expect(plan.doors[0].inner[1].y).toBeLessThan(plan.doors[0].inner[0].y)
     expect(plan.doors[0].inner[2].y - plan.doors[0].inner[1].y).toBeGreaterThan(plan.doors[0].inner[3].y - plan.doors[0].inner[0].y)
   })
@@ -93,15 +88,14 @@ describe('单门拟物位图母版计划', () => {
   it('按层高平滑增加门架右端透视补偿', () => {
     const plan = createFridgeIllustrationPlan(layout())
     const door = plan.doors[0]
-    const firstSlotBottomRight = door.slots[0].polygon[2]
-    const firstRackBottomRight = door.racks[0].polygon[2]
-    const lastSlotBottomRight = door.slots.at(-1)!.polygon[2]
-    const lastRackBottomRight = door.racks.at(-1)!.polygon[2]
-    const lifts = door.racks.map((rack, index) => door.slots[index].polygon[2].y - rack.polygon[2].y)
-
-    expect(firstRackBottomRight.y).toBe(firstSlotBottomRight.y - 10)
-    expect(lastRackBottomRight.y).toBe(lastSlotBottomRight.y - 18)
-    expect(lastRackBottomRight.x).toBe(lastSlotBottomRight.x)
+    const [leftTop, rightTop, rightBottom, leftBottom] = door.inner
+    const lifts = door.racks.map((rack, index) => {
+      const slotBottom = door.slots[index].polygon[3].y
+      const level = (slotBottom - leftTop.y) / (leftBottom.y - leftTop.y)
+      return rightTop.y + level * (rightBottom.y - rightTop.y) - rack.polygon[2].y
+    })
+    expect(lifts[0]).toBeCloseTo(10, 4)
+    expect(lifts.at(-1)).toBeCloseTo(18, 4)
     expect(lifts.at(-2)).toBeCloseTo(12, 0)
     expect(lifts.every((lift, index) => index === 0 || lift >= lifts[index - 1])).toBe(true)
     const lastRack = door.racks.at(-1)!
@@ -161,6 +155,22 @@ describe('单门拟物位图母版计划', () => {
       expect(rightDoor.inner.map(point => point.x)).toEqual([1096, 1322, 1322, 1096])
       expect(leftDoor.racks.map(rack => rack.material)).toEqual(['glass', 'white'])
       expect(rightDoor.racks.map(rack => rack.material)).toEqual(['glass', 'white'])
+      for (const door of [leftDoor, rightDoor]) {
+        const outer = door.side === 'left' ? 3 : 2
+        const inner = outer === 3 ? 2 : 3
+        const [leftTop, , , leftBottom] = door.inner
+        const slopes = door.racks.map(rack => rack.polygon[outer].y - rack.polygon[inner].y)
+        const topSlope = door.inner[outer === 3 ? 0 : 1].y - door.inner[inner === 3 ? 0 : 1].y
+        const bottomSlope = door.inner[outer].y - door.inner[inner].y
+        for (const [index, slope] of slopes.entries()) {
+          const lift = 10 + 8 * (index / (slopes.length - 1)) ** 5
+          const rawLeftY = door.slots[index].polygon[3].y + (door.side === 'left' ? lift : 0)
+          const fraction = (rawLeftY - leftTop.y) / (leftBottom.y - leftTop.y)
+          expect(slope).toBeCloseTo(topSlope + fraction * (bottomSlope - topSlope) - lift)
+        }
+        expect(slopes.at(-1)).toBeGreaterThan(0)
+        expect(slopes.at(-1)).not.toBeCloseTo(slopes[0])
+      }
     }
   })
 
@@ -188,10 +198,10 @@ describe('单门拟物位图母版计划', () => {
     expect(plan.cabinetShelves.map(shelf => shelf.material)).toEqual(['glass', 'white', 'white', 'glass'])
     expect(plan.doors[0].racks.map(rack => rack.material)).toEqual(['glass', 'white', 'white', 'glass', 'white'])
     const [[left], [right]] = plan.cabinetSlots.filter(slot => slot.zoneKey === 'middle').map(slot => slot.regions)
-    expect(left.x + left.width).toBe(plan.cabinetDividers[0].x - CABINET_DIVIDER_WIDTH / 2)
-    expect(right.x).toBe(plan.cabinetDividers[0].x + CABINET_DIVIDER_WIDTH / 2)
-    expect(left.y + left.height).toBe(lowerWhiteShelf.frontEdge[0].y)
-    expect(right.y + right.height).toBe(left.y + left.height)
+    expect(Math.max(...left.map(point => point.x))).toBe(plan.cabinetDividers[0].x - CABINET_DIVIDER_WIDTH / 2)
+    expect(Math.min(...right.map(point => point.x))).toBe(plan.cabinetDividers[0].x + CABINET_DIVIDER_WIDTH / 2)
+    expect(Math.max(...left.map(point => point.y))).toBe(lowerWhiteShelf.frontEdge[0].y)
+    expect(Math.max(...right.map(point => point.y))).toBe(lowerWhiteShelf.frontEdge[0].y)
   })
 
   it('隔板数量随共享布局槽位增减而变化', () => {
