@@ -327,6 +327,8 @@ Ad Hoc 只允许安装到 Apple Developer 账户中已登记的设备。发布�
 
 门户 FridgeBoard App 的 Bundle ID 必须配置为 `fyi.flycn.fridgeboard.ios`；普通上传的 IPA 清单默认使用该值，不能沿用历史 `com.jason.fridgeboard`。仅签名构建成功不代表 OTA 清单正确，安装前应核对清单、IPA 和 Profile 的标识一致。
 
+「今日食谱打卡」扩展随 App 打包，Bundle ID 为 `fyi.flycn.fridgeboard.ios.RecipeWidget`。主 App 和扩展的 Apple App ID 均须启用 `group.fyi.flycn.fridgeboard.ios`。手动签名需使用两份相同分发类型、Team ID 和设备范围的描述文件。重新生成主 App 描述文件并更新 `FRIDGEBOARD_IOS_PROVISIONING_PROFILE_BASE64`，扩展描述文件写入 `FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_BASE64`。本机手动构建分别通过 `FRIDGEBOARD_IOS_PROVISIONING_PROFILE_SPECIFIER` 和 `FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_SPECIFIER` 指定。iOS 17 以下可继续使用主 App。
+
 新增内部设备时，通过 Apple API 登记并确认状态为 `ENABLED`（新登记可能短暂为 `PROCESSING`）；保留原设备集合生成新 Ad Hoc Profile、更新 GitHub Profile Secret，再以递增 build number 导出并重发 IPA。必须从最终 IPA 解码内嵌 Profile，核验所有目标 UDID 都存在。
 
 内部用户安装 IPA 前，设备必须已登记且包含在该 profile 中；新增设备或 profile 变更后必须重新导出 IPA。Ad Hoc 的设备数量、注册要求和分发流程以 Apple 官方说明为准。

@@ -96,19 +96,19 @@ jobs:
           FRIDGEBOARD_IOS_CERTIFICATE_BASE64: ${{ secrets.FRIDGEBOARD_IOS_CERTIFICATE_BASE64 }}
           FRIDGEBOARD_IOS_CERTIFICATE_PASSWORD: ${{ secrets.FRIDGEBOARD_IOS_CERTIFICATE_PASSWORD }}
           FRIDGEBOARD_IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.FRIDGEBOARD_IOS_PROVISIONING_PROFILE_BASE64 }}
+          FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_BASE64: ${{ secrets.FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_BASE64 }}
           FRIDGEBOARD_IOS_KEYCHAIN_PASSWORD: ${{ secrets.FRIDGEBOARD_IOS_KEYCHAIN_PASSWORD }}
         run: |
           set -euo pipefail
           : "${FRIDGEBOARD_IOS_CERTIFICATE_BASE64:?缺少 iOS certificate secret}"
           : "${FRIDGEBOARD_IOS_CERTIFICATE_PASSWORD:?缺少 iOS certificate password secret}"
           : "${FRIDGEBOARD_IOS_PROVISIONING_PROFILE_BASE64:?缺少 iOS provisioning profile secret}"
+          : "${FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_BASE64:?缺少 iOS Widget provisioning profile secret}"
           : "${FRIDGEBOARD_IOS_KEYCHAIN_PASSWORD:?缺少临时 keychain password secret}"
           : "${FRIDGEBOARD_IOS_TEAM_ID:?缺少 iOS Team ID secret}"
 
           keychain="$RUNNER_TEMP/fridgeboard-signing.keychain-db"
           certificate="$RUNNER_TEMP/fridgeboard-distribution.p12"
-          profile="$RUNNER_TEMP/fridgeboard.mobileprovision"
-          profile_plist="$RUNNER_TEMP/fridgeboard-profile.plist"
           decode_base64() {
             local value="$1"
             local output="$2"
@@ -118,7 +118,6 @@ jobs:
             printf '%s' "$value" | base64 -D > "$output"
           }
           decode_base64 "$FRIDGEBOARD_IOS_CERTIFICATE_BASE64" "$certificate"
-          decode_base64 "$FRIDGEBOARD_IOS_PROVISIONING_PROFILE_BASE64" "$profile"
 
           security create-keychain -p "$FRIDGEBOARD_IOS_KEYCHAIN_PASSWORD" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
@@ -128,19 +127,28 @@ jobs:
           security list-keychains -d user -s "$keychain" login.keychain-db
           security default-keychain -s "$keychain"
 
-          security cms -D -i "$profile" > "$profile_plist"
-          profile_uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$profile_plist")
-          profile_team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$profile_plist")
-          profile_app_identifier=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$profile_plist")
-          [[ "$profile_team" == "$FRIDGEBOARD_IOS_TEAM_ID" ]]
-          [[ "$profile_app_identifier" == "$FRIDGEBOARD_IOS_TEAM_ID.fyi.flycn.fridgeboard.ios" ]]
-
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$profile" "$HOME/Library/MobileDevice/Provisioning Profiles/$profile_uuid.mobileprovision"
+          install_profile() {
+            local bundle="$1" value="$2" profile="$RUNNER_TEMP/$1.mobileprovision"
+            local plist="$RUNNER_TEMP/$1.plist" uuid team identifier groups
+            decode_base64 "$value" "$profile" || return 1
+            security cms -D -i "$profile" > "$plist" || return 1
+            uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$plist") || return 1
+            team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist") || return 1
+            identifier=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$plist") || return 1
+            groups=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' "$plist") || return 1
+            [[ "$team" == "$FRIDGEBOARD_IOS_TEAM_ID" && "$identifier" == "$team.$bundle" ]] || return 1
+            [[ "$groups" == *group.fyi.flycn.fridgeboard.ios* ]] || return 1
+            cp "$profile" "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision" || return 1
+            printf '%s\n' "$uuid"
+          }
+          profile_uuid=$(install_profile fyi.flycn.fridgeboard.ios "$FRIDGEBOARD_IOS_PROVISIONING_PROFILE_BASE64")
+          widget_uuid=$(install_profile fyi.flycn.fridgeboard.ios.RecipeWidget "$FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_BASE64")
           code_sign_identity="$(security find-identity -v -p codesigning "$keychain" | awk -F '"' '/^[[:space:]]*[0-9]+\)/ { print $2; exit }')"
           [[ -n "$code_sign_identity" ]]
           {
             echo "FRIDGEBOARD_IOS_PROVISIONING_PROFILE_SPECIFIER=$profile_uuid"
+            echo "FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_SPECIFIER=$widget_uuid"
             echo "FRIDGEBOARD_IOS_CODE_SIGN_IDENTITY=$code_sign_identity"
           } >> "$GITHUB_ENV"
 

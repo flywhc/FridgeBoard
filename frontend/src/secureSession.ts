@@ -23,6 +23,7 @@ type SecureStoragePlugin = {
   set(options: { key: string; value: string }): Promise<void>
   remove(options: { key: string }): Promise<void>
   reset(): Promise<void>
+  refreshOwner(options: { rejectedAccessToken?: string }): Promise<{ accessToken?: string; status?: number; serverCode?: string }>
 }
 
 const SESSION_KEY = 'fridgeboard.mobile.session'
@@ -38,8 +39,16 @@ const SecureStorage = registerPlugin<SecureStoragePlugin>('SecureSession', {
     set: async ({ key, value }: { key: string; value: string }) => { if (key === SESSION_KEY) webMemoryValue = value },
     remove: async ({ key }: { key: string }) => { if (key === SESSION_KEY) webMemoryValue = null },
     reset: async () => { webMemoryValue = null },
+    refreshOwner: async () => ({}),
   }),
 })
+
+/** iOS shares the refresh lock and Keychain session with its widget extension. */
+export async function refreshIosOwner(rejectedAccessToken?: string): Promise<string | null> {
+  const result = await SecureStorage.refreshOwner({ rejectedAccessToken })
+  if (result.status) throw Object.assign(new Error('移动端认证请求失败'), result)
+  return result.accessToken ?? null
+}
 
 /** 读取仅由 Android Keystore/iOS Keychain 保护的 App 会话。 */
 export async function readMobileSession(): Promise<MobileSession | null> {

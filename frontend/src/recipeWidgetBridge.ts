@@ -4,6 +4,7 @@ import type { RecipeDay, Refrigerator } from './appTypes'
 import { orderRecipeDaysByCompletion } from './recipeCalendar'
 import type { RecipeCache } from './recipePageData'
 import { formatQuantity } from './quantity'
+import { appRuntime } from './runtime'
 
 /** The intentionally small refrigerator record persisted for widget selection. */
 export type RecipeWidgetFridge = Pick<Refrigerator, 'id' | 'name' | 'access_role'>
@@ -66,8 +67,10 @@ const RecipeWidget = registerPlugin<RecipeWidgetPlugin>('RecipeWidget', {
   }),
 })
 
-function isAndroidRuntime(): boolean {
-  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+function isWidgetRuntime(): boolean {
+  const platform = Capacitor.getPlatform()
+  return Capacitor.isNativePlatform() && (platform === 'android'
+    || (platform === 'ios' && appRuntime.apiOrigin === 'https://fridge.flycn.fyi'))
 }
 
 function requireString(value: unknown, field: string, maxLength: number): string {
@@ -179,16 +182,16 @@ function toSnapshots(days: RecipeDay[]): RecipeWidgetEntry[] {
   return snapshots
 }
 
-/** Publish the fridge names available to widget configuration screens. Web and iOS are no-ops. */
+/** Publish the fridge names available to widget configuration screens. Web is a no-op. */
 export async function publishFridges(fridges: readonly RecipeWidgetFridge[]): Promise<void> {
-  if (!isAndroidRuntime()) return
+  if (!isWidgetRuntime()) return
   if (!Array.isArray(fridges) || fridges.length > MAX_FRIDGES) throw new RangeError('too many refrigerators')
   await RecipeWidget.publishFridges({ fridges: fridges.map(toNativeFridge) })
 }
 
-/** Publish the current week's non-empty recipe entries as a bounded Android widget snapshot. */
+/** Publish the current week's non-empty recipe entries as a bounded native widget snapshot. */
 export async function publishWeek(refrigerator: RecipeWidgetFridge, weekStart: string, daysOrCache: RecipeDay[] | RecipeCache): Promise<void> {
-  if (!isAndroidRuntime()) return
+  if (!isWidgetRuntime()) return
   const normalizedRefrigerator = toNativeFridge(refrigerator)
   const normalizedWeekStart = normalizeWeekStart(weekStart)
   const capturedAt = Date.now()
@@ -198,26 +201,26 @@ export async function publishWeek(refrigerator: RecipeWidgetFridge, weekStart: s
 
 /** Redraw widgets using already-published snapshots; this never starts a network refresh. */
 export async function refreshWidgets(refrigeratorId?: string): Promise<void> {
-  if (!isAndroidRuntime()) return
+  if (!isWidgetRuntime()) return
   const options = refrigeratorId === undefined ? {} : { refrigeratorId: requireString(refrigeratorId, 'refrigeratorId', MAX_ID_LENGTH) }
   await RecipeWidget.refreshWidgets(options)
 }
 
 /** Remove snapshots and widget bindings for one refrigerator. */
 export async function clearForFridge(refrigeratorId: string): Promise<void> {
-  if (!isAndroidRuntime()) return
+  if (!isWidgetRuntime()) return
   await RecipeWidget.clearForFridge({ refrigeratorId: requireString(refrigeratorId, 'refrigeratorId', MAX_ID_LENGTH) })
 }
 
 /** Clear all widget data when the active account is explicitly cleared. */
 export async function clearAll(): Promise<void> {
-  if (!isAndroidRuntime()) return
+  if (!isWidgetRuntime()) return
   await RecipeWidget.clearAll()
 }
 
 /** Advance the native account generation so snapshots from the previous account cannot be reused. */
 export async function advanceAccountGeneration(): Promise<void> {
-  if (!isAndroidRuntime()) return
+  if (!isWidgetRuntime()) return
   await RecipeWidget.advanceAccountGeneration()
 }
 
