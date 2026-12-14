@@ -147,11 +147,6 @@
   50% { opacity: 1; }
 }
 
-.fridge-illustration-slot.is-door-slot .p7-food-cluster {
-  transform: skewY(3deg) scale(.88);
-  transform-origin: center;
-}
-
 .fridge-preview-frame--thumbnail > .fridge-illustration-preview {
   width: 100%;
   height: 100%;

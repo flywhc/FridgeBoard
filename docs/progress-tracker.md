@@ -1,3 +1,49 @@
+## 拟物食材摆放与高亮共用边界（2026-12-15）
+
+- 状态：待评审（P4 / P7）。
+- 基线与范围：本次反馈、已确认的拟物柜体内胆及门架高亮轮廓、当前冰箱首页稿 `23329191-d0fa-48ca-a517-fee9ff3eab9b`。统一食材摆放、格位命中和搜索高亮的轮廓。
+- 已完成：柜格与门格各自只生成一份轮廓，食材容器和点击区域随格位裁切，高亮直接复用同一格位样式。密集分格的末格使用隔板下方与内胆阴影的交集。
+- 验证：51 个前端文件、513 项测试通过，lint、生产构建及差异检查通过。覆盖普通柜格、首末格、跨双腔格位、左右门及法式多门下柜 0–8 格。
+- 未验证与下一步：待在真机复核食材图标、边角裁切和闪烁效果。
+
+## 拟物柜体首末格高亮边界（2026-12-15）
+
+- 状态：待评审（P4 / P7）。
+- 需求与设计基线：本次反馈、当前冰箱首页冻结稿及现用单门、宽体和法式多门柜体贴图。
+- 根因与修复：首末格的矩形高亮沿用布局坐标。现用贴图坐标描出单门、宽体和法式多门通宽下柜内胆的阴影边缘，仅在柜体顶底使用对应裁切轮廓。
+- 验证：核对底图像素和阴影边缘；前端全量 51 文件、512 项通过，lint、生产构建和差异检查通过。回归覆盖首末格圆角、单门上下边线和普通格边界。
+- 未验证与下一步：待真机复核闪烁时的阴影过渡。
+
+## 拟物侧门搜索格位高亮（2026-12-15）
+
+- 状态：待评审（P4 / P7）。
+- 需求与设计基线：本次反馈、当前冰箱首页冻结稿、本地 PNG/HTML、法式多门第三版及现有门架透视。
+- 已完成：搜索跳转后的侧门高亮按实际门架的斜边裁切，相邻格位从上方门架下缘开始，保留不可用门区的间隔。
+- 验证：51 个前端测试文件共 507 项通过，lint、生产构建和差异检查通过。回归覆盖左右门、层间边缘和门区间空白。
+- 未验证与下一步：待在真机搜索跳转时复核闪烁的视觉效果。
+
+## 拟物门架透视与搜索格位上缘修正（2026-12-14）
+
+- 状态：待评审（P4 / P7）。
+- 需求与设计基线：本次回归反馈、搜索格位高亮原会话、UI 规范 §9.1、功能设计 §3.6、当前冰箱首页稿 `23329191-d0fa-48ca-a517-fee9ff3eab9b` 和本地 PNG/HTML。
+- 根因与修复：`6364c55` 水平化门格位四边形后，门架也使用了同一坐标。门架现恢复原始门体透视和逐层补偿。柜体高亮的上边移至上方隔板前沿下缘，左右与底部边界沿用当前点击范围。
+- 验证：前端全量 51 个文件、506 项通过，lint、生产构建和 `git diff --check` 通过。覆盖两侧门架逐层角度、最下层倾斜方向、玻璃与白色隔板的边界以及法式多门通宽格。
+- 未验证与下一步：待在实际页面和 Android/iOS 真机复核门架角度和搜索跳转后的闪烁效果。
+
+## 法式多门拟物预览下柜贯通（2026-12-14）
+
+- 状态：待评审（P4 / P7）。
+- 目标与范围：手机端共享拟物预览的法式多门下柜使用单门内胆贴图，按格位生成通宽隔板，并同步物品摆放、点击和高亮区域。
+- 需求与设计基线：本次确认的第三版原型、UI 规范 §9.1、功能设计 §4.2 和 §17.1、当前冰箱首页稿 `23329191-d0fa-48ca-a517-fee9ff3eab9b` 及本地 PNG/HTML。中柱遮住白色隔板台面，白色前沿贯通，上柜玻璃隔板沿用 App 现有透视。
+- 已完成：从单门原图制作下柜内胆贴图，复用双门外框和门体，按共享布局几何定位。白色实体隔板覆盖接缝，并在台面和前沿之间绘制中柱。下柜每个格位的摆放、点击和高亮贯通。对开门仍使用双腔结构。
+- 验证：前端全量 51 个文件、503 项通过，lint、生产构建和差异检查通过。覆盖冷冻室 0–8 格、上柜内侧直边、下柜交互宽度和对开门回归。使用本机 Chrome 渲染正式拟物组件，复核贴图接缝和中柱遮挡。
+- 未验证与下一步：待在 320/390/430px 的实际页面和 Android/iOS 真机核对触摸、高亮及离线加载。
+
+| 任务包 | 状态 | 本次验收 |
+| --- | --- | --- |
+| P4 冰箱模板、布局配置与位置选择 | 待评审 | 法式多门下柜 0–8 格、两侧门架逐层透视及对开门回归通过 |
+| P7 手机端日常首页与冰箱管理 | 待评审 | 柜体首末格、普通格及侧门闪烁边界回归通过，待真机复核 |
+
 ## 移动 App 截图识别订单（2026-12-14）
 
 - 状态：待评审（P6 / P13.10）。
@@ -65,6 +111,24 @@
 - 未验证：未运行生产构建；未发布。
 
 # FridgeBoard 开发进度
+
+## iOS Ad Hoc 构建并安装到 iPhone 15 Pro Max（2026-12-14）
+
+- 状态：待评审。
+- 目标与范围：为当前 `0.2.15` 工作区构建可安装到已登记 iPhone 15 Pro Max 的 iOS Ad Hoc IPA；仅本地构建与签名校验，不上传门户/GitHub、不提交代码。
+- 需求基线：本次用户要求；沿用 `scripts/mobile-release.sh`、`docs/mobile-deployment-design.md` §9 和现有 FridgeBoard App/RecipeWidget 双描述文件签名配置。
+- 调研与预期验证：当前工作区有用户未提交改动，保持不动；本机 FridgeBoard 双设备 Ad Hoc Profile 有效期至 2027-10-23，包含 iPhone 15 Pro Max UDID `00008130-00162CDC2152001C`。使用递增 build `14` 与独立产物目录，预期核对 IPA Bundle ID/版本/构建号、深度签名、主 App 和扩展描述文件及 UDID 授权。
+- 阻塞证据：本机仅有主 App Ad Hoc profile `671627a4-d5b4-42ab-a71f-f6c68bf3dc11`，其设备名单包含目标 UDID；尚无扩展 Ad Hoc profile。使用本机 API Key 对扩展 Bundle ID 发起只读查询时，Apple API 返回 HTTP 403 `FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED`，因此无法继续验证扩展 App ID/App Group 关联，也未创建或修改任何 Apple Developer 资源。项目签名流程要求主 App 与扩展分别使用 Team ID 和设备范围一致的描述文件，不能用主 App profile 代签扩展。
+- 已核实：工程中的主 App 与 Widget 均声明 App Group `group.fyi.flycn.fridgeboard.ios`；本机 Apple Distribution 身份有效期至 2027-10-24；Xcode 为 27.2。以上不代表 Apple 门户中的扩展 App ID 能力已核实。
+- 授权：用户于 2026-12-14 明确授权通过本机 Apple Developer API 创建小组件扩展 Ad Hoc profile；本次只创建扩展 profile，不新增/修改 App ID、证书、设备或主 App profile。
+- 复核（2026-12-14）：用户已反馈接受协议；随后再次调用 Apple API 查询主 App Bundle ID，仍返回 HTTP 403 `FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED`，因此 Apple 侧协议状态尚未对该 API Key/Team 生效，或接受的不是该 Team 的待处理协议。未创建或修改任何 Apple Developer 资源。
+- 诊断更正（2026-12-14）：上述 403 来自错误的 API 主机 `api.developer.apple.com`，其响应为 `text/html` 的 `not found`，不能作为协议状态证据。改用 `https://api.appstoreconnect.apple.com/v1/bundleIds` 只读查询后，主 App ID `fyi.flycn.fridgeboard.ios`（资源 ID `M32ZF5MP45`）及现有主 App Ad Hoc profile 均可读取，说明 API Key 和协议状态可用；Widget ID `fyi.flycn.fridgeboard.ios.RecipeWidget` 返回空列表，即目前尚未创建。当前授权只涵盖创建 Widget Ad Hoc profile，不涵盖创建 App ID，因此未创建或修改任何 Apple Developer 资源。
+- 执行（2026-12-14）：用户已授权创建 Widget App ID 与 App Group。已创建 `fyi.flycn.fridgeboard.ios.RecipeWidget`（资源 ID `GDV7K3S4PV`）和 `group.fyi.flycn.fridgeboard.ios`，并在 Apple Developer 门户将该 Group 关联到主 App 与 Widget。能力变更使旧主 App profile 失效，已依照 Apple 提示重建主 App 与 Widget 两份 Ad Hoc profile；二者均包含同一 Group、目标 UDID，且 `get-task-allow=false`。
+- 构建与验证（2026-12-14）：使用 `scripts/mobile-release.sh build --platform ios --version 0.2.15 --build-number 14 --out-dir output/mobile-release-ios/build-14` 成功 archive/export。IPA 为 `output/mobile-release-ios/build-14/FridgeBoard-0.2.15-ios.ipa`，大小 `10,620,693` 字节，SHA-256 `56ba5bd12e4bc8c3ba961b7e9af9b2572d81ca22b90a85dc06deaff19e716e74`。`codesign --verify --deep --strict` 通过；主 App 为 `fyi.flycn.fridgeboard.ios`、版本 `0.2.15`、build `14`，Widget 为 `fyi.flycn.fridgeboard.ios.RecipeWidget`；二者嵌入的 profile UUID 分别为 `792d9b61-4358-4890-ae85-91c54cfaec7d` 与 `0b037763-d40c-42ea-a2a8-114a414c43e4`，均含 App Group、目标 UDID 且 `get-task-allow=false`。签名 entitlements 同样确认两端均含该 Group。
+- 真机安装（build 14）：在用户连接、解锁并信任设备后，`Jason iPhone15pm`（UDID `00008130-00162CDC2152001C`）恢复为 `available (paired)`；已用 `xcrun devicectl device install app` 成功安装，设备查询确认 `家常食橱 / fyi.flycn.fridgeboard.ios / 0.2.15 / 14`。
+- 修复后覆盖安装（build 15）：基于用户当前未提交修复，使用相同 Ad Hoc 双 profile 成功构建 `output/mobile-release-ios/build-15/FridgeBoard-0.2.15-ios.ipa`，release `261214104204`；产物校验确认 Bundle ID `fyi.flycn.fridgeboard.ios`、版本 `0.2.15`、build `15`，大小 `10,620,859` 字节，SHA-256 `c9a8c447f9051d30dd392a887e6927138841bafcc657bfc79496a4db6ca6e5af`。已覆盖安装到同一真机，`xcrun devicectl device info apps` 确认 `家常食橱 / fyi.flycn.fridgeboard.ios / 0.2.15 / 15`。
+- 再次修复后覆盖安装（build 16，2026-12-15）：保留用户未提交改动，使用 2026-12-14 创建的主 App/RecipeWidget App Group Ad Hoc profiles 重新构建；首次构建因 `.env` 仍指定旧主 App profile 而失败，改用 `FridgeBoard Ad Hoc - App Group 20261214` 与 `FridgeBoard RecipeWidget Ad Hoc - App Group 20261214` 后归档/导出成功。产物为 `output/mobile-release-ios/build-16/FridgeBoard-0.2.15-ios.ipa`，release `261214172042`，大小 `10,621,557` 字节，SHA-256 `a9af5d48c28982baff345973ac4c2f9dada589e67a3215986fb548e70b1339b3`；IPA 深度签名校验通过，Bundle ID/版本/build 为 `fyi.flycn.fridgeboard.ios / 0.2.15 / 16`。已覆盖安装到 `Jason iPhone15pm`（UDID `00008130-00162CDC2152001C`），`xcrun devicectl device info apps` 确认 `家常食橱 / fyi.flycn.fridgeboard.ios / 0.2.15 / 16`。
+- 未验证：尚未由用户在真机完成启动、修复场景和小组件刷新验收；未上传、未提交、未推送。
 
 ## FridgeBoard 0.2.15 前后端及移动端发布（2026-12-07）
 

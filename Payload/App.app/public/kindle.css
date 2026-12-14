@@ -1,0 +1,1259 @@
+*, *:before, *:after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-animation: none !important;
+  animation: none !important;
+  -webkit-transition: none !important;
+  transition: none !important;
+}
+
+html, body {
+  width: 100%;
+  min-height: 100%;
+  background: #fff;
+  color: #111;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+body {
+  font-size: 20px;
+}
+
+button, a {
+  font: inherit;
+}
+
+button {
+  min-width: 112px;
+  min-height: 112px;
+  border: 2px solid #111;
+  border-radius: 0;
+  background: #fff;
+  color: #111;
+  cursor: pointer;
+}
+
+button:disabled {
+  color: #777;
+  border-color: #777;
+}
+
+.kindle-page {
+  width: 100%;
+  min-height: 100%;
+  box-sizing: content-box;
+  padding-top: 0;
+  padding-right: 20px;
+  padding-bottom: 24px;
+  padding-left: 20px;
+  background: #fff;
+}
+
+.kindle-spike-external {
+  margin: 16px 0;
+  padding: 16px;
+  border: 4px solid #111;
+  background: #e8e8e8;
+  color: #111;
+  font-size: 26px;
+  line-height: 1.5;
+}
+
+.kindle-header {
+  width: 100%;
+  min-height: 72px;
+  height: 72px;
+  box-sizing: border-box;
+  padding-left: 20px;
+  padding-right: 20px;
+  display: table;
+  table-layout: fixed;
+  border-bottom: 2px solid #111;
+  text-align: center;
+}
+
+.kindle-header-cell,
+.kindle-header h1 {
+  display: table-cell;
+  width: 72px;
+  min-width: 72px;
+  min-height: 72px;
+  height: 72px;
+  vertical-align: middle;
+}
+
+.kindle-header-action {
+  display: inline-block;
+  width: 72px;
+  min-width: 72px;
+  min-height: 72px;
+  height: 72px;
+  padding: 6px 4px;
+  vertical-align: top;
+}
+
+.kindle-header h1 {
+  width: auto;
+  padding: 0 12px;
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 700;
+  text-align: center;
+  word-break: break-all;
+}
+
+.kindle-header-action {
+  border: 0;
+  background: transparent;
+  color: #111;
+  text-decoration: none;
+  font-size: 64px;
+  line-height: 1;
+}
+
+.kindle-header-action svg,
+.kindle-header-badge svg {
+  display: inline-block;
+  width: 60px;
+  height: 60px;
+  vertical-align: middle;
+}
+
+.kindle-refresh-icon {
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+  vertical-align: middle;
+}
+
+.kindle-home-header {
+  min-height: 72px;
+  table-layout: auto;
+  text-align: left;
+  box-sizing: border-box;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.kindle-home-header-title {
+  display: table-cell;
+  padding: 8px 5px;
+  vertical-align: middle;
+}
+
+.kindle-home-header-total {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  height: auto;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: #111;
+  font-size: 17px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.kindle-home-header-actions {
+  display: table-cell;
+  width: auto;
+  height: 72px;
+  padding-right: 5px;
+  vertical-align: middle;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.kindle-home-header-actions .kindle-header-action {
+  display: inline-block;
+  width: 72px;
+  min-width: 72px;
+  min-height: 72px;
+  height: 72px;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: #111;
+  line-height: 0;
+  text-align: center;
+  vertical-align: top;
+  overflow: visible;
+  margin-left: 8px;
+}
+
+.kindle-home-header-actions .kindle-header-action svg {
+  display: block;
+  width: 60px;
+  height: 60px;
+  margin: 0 auto;
+}
+
+.kindle-home-header-actions .kindle-header-badge {
+  display: inline-block;
+  width: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: #111;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.kindle-header-badge {
+  position: relative;
+  padding-top: 8px;
+}
+
+.kindle-home-header-actions .kindle-header-badge svg {
+  width: 32px;
+  height: 32px;
+}
+
+.kindle-header-badge font {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  min-width: 20px;
+  padding: 1px 3px;
+  border: 1px solid #111;
+  background: #fff;
+  line-height: 1.1;
+}
+
+.kindle-header-badge-expired font {
+  background: #111;
+  color: #fff;
+}
+
+.kindle-content {
+  width: 100%;
+  padding: 24px 8px 32px;
+  text-align: center;
+}
+
+.kindle-status,
+.kindle-hint,
+.kindle-copy,
+.kindle-footer,
+.kindle-subtitle {
+  line-height: 1.55;
+}
+
+.kindle-status {
+  margin-top: 16px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.kindle-hint {
+  margin-top: 16px;
+  color: #555;
+  font-size: 19px;
+}
+
+.kindle-error {
+  color: #8a2018;
+}
+
+.kindle-ok {
+  color: #244b2b;
+}
+
+.kindle-action {
+  margin-top: 24px;
+  min-width: 360px;
+  min-height: 112px;
+  padding: 16px 32px;
+  font-weight: 700;
+}
+
+.kindle-primary {
+  background: #111;
+  color: #fff;
+}
+
+.kindle-qr-frame {
+  display: block;
+  margin: 4px auto 20px;
+  padding: 10px;
+  border: 2px solid #111;
+  background: #fff;
+}
+
+.kindle-qr {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.kindle-copy-block {
+  width: 100%;
+  max-width: none;
+  margin: 16px auto 0;
+  font-size: 23px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.kindle-copy-block strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 24px;
+}
+
+.kindle-entry-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+
+.kindle-entry-table td {
+  width: 50%;
+  padding-left: 18px;
+  padding-right: 18px;
+  vertical-align: top;
+}
+
+.kindle-entry-table .kindle-copy-block {
+  margin: 0;
+  padding-top: 24px;
+}
+
+.kindle-inline-link {
+  display: inline-block;
+  margin-left: 8px;
+  color: #111;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.kindle-passcode-panel {
+  width: 100%;
+  max-width: none;
+  margin: 28px auto 0;
+  padding-top: 24px;
+  border-top: 2px solid #111;
+  text-align: left;
+}
+
+.kindle-passcode-title {
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.kindle-passcode-label {
+  display: block;
+  margin-top: 20px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.kindle-passcode-input {
+  display: block;
+  width: 100%;
+  min-height: 112px;
+  margin-top: 8px;
+  padding: 16px 24px;
+  border: 2px solid #111;
+  border-radius: 0;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+
+.kindle-passcode-input:focus {
+  outline: 4px solid #777;
+  outline-offset: 2px;
+}
+
+.kindle-passcode-panel .kindle-action {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+}
+
+.kindle-passcode-feedback {
+  min-height: 28px;
+  margin-top: 12px;
+  line-height: 1.5;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.kindle-footer {
+  width: 100%;
+  min-height: 56px;
+  padding: 14px 20px;
+  border-top: 2px solid #111;
+  color: #555;
+  font-size: 18px;
+  text-align: center;
+}
+
+.kindle-detail-undo {
+  display: block;
+  min-width: 192px;
+  min-height: 112px;
+  margin: 0 auto 16px;
+  padding: 8px 24px;
+}
+
+.kindle-detail-autohome {
+  padding: 8px 0;
+  border-top: 1px solid #111;
+  font-size: 18px;
+}
+
+.kindle-detail-pager {
+  display: table;
+  width: 100%;
+  min-height: 56px;
+  margin: 8px 0 -14px;
+  border-top: 2px solid #111;
+  table-layout: fixed;
+}
+
+.kindle-detail-page-button,
+.kindle-detail-page-number {
+  display: table-cell;
+  width: 200px;
+  min-height: 112px;
+  padding: 16px;
+  border: 0;
+  border-right: 1px solid #111;
+  background: #fff;
+  color: #111;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.kindle-detail-page-number {
+  width: auto;
+  font-size: 20px;
+}
+
+.kindle-detail-page-button-next {
+  border-right: 0;
+  border-left: 0;
+}
+
+.kindle-detail-page-button svg,
+.kindle-item-action-button svg {
+  width: 56px;
+  height: 56px;
+}
+
+.kindle-item-action-button {
+  min-width: 96px;
+  min-height: 96px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #111;
+}
+
+.kindle-waiting-art {
+  width: 150px;
+  height: 190px;
+  margin: 8px auto 24px;
+  border: 4px solid #111;
+  position: relative;
+}
+
+.kindle-waiting-art:before {
+  content: '';
+  position: absolute;
+  top: 62px;
+  left: 0;
+  right: 0;
+  border-top: 4px solid #111;
+}
+
+.kindle-waiting-art:after {
+  content: '…';
+  position: absolute;
+  top: 82px;
+  left: 0;
+  right: 0;
+  font-size: 48px;
+  font-weight: 700;
+}
+
+.kindle-home-content {
+  padding: 16px 0 0;
+  text-align: left;
+}
+
+.kindle-home-summary {
+  display: table;
+  width: 100%;
+  min-height: 56px;
+  table-layout: fixed;
+}
+
+.kindle-home-summary-main,
+.kindle-home-actions {
+  display: table-cell;
+  vertical-align: middle;
+}
+
+.kindle-home-summary-main {
+  padding-right: 8px;
+}
+
+.kindle-home-summary-main strong {
+  display: block;
+  font-size: 28px;
+}
+
+.kindle-subtitle {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.kindle-sync-banner {
+  width: 100%;
+  color: #111;
+}
+
+.kindle-home-actions {
+  width: 224px;
+  text-align: right;
+  white-space: normal;
+}
+
+.kindle-home-actions button {
+  width: 112px;
+  min-width: 112px;
+  min-height: 112px;
+  margin-left: 8px;
+  padding: 0;
+  font-size: 56px;
+}
+
+.kindle-home-actions .kindle-alert-restock {
+  width: auto;
+  min-width: 128px;
+  padding-left: 12px;
+  padding-right: 12px;
+  font-size: 32px;
+  white-space: nowrap;
+}
+
+.kindle-alert {
+  display: inline-block;
+  min-width: 72px;
+  min-height: 72px;
+  margin-left: 8px;
+  padding: 12px 8px;
+  border: 2px solid #111;
+  font-size: 30px;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.kindle-alert-expired {
+  background: #111;
+  color: #fff;
+}
+
+.kindle-alert-restock {
+  min-width: 128px;
+  background: #111;
+  color: #fff;
+  font-size: 32px;
+}
+
+.kindle-alert-error {
+  min-width: 128px;
+  background: #fff;
+  color: #111;
+  font-size: 32px;
+}
+
+.kindle-home-restock-error {
+  margin: 16px 8px 0;
+  padding: 12px 8px;
+  border: 2px solid #111;
+  font-size: 19px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.kindle-home-restock-retry {
+  display: block;
+  min-width: 192px;
+  min-height: 112px;
+  margin: 16px auto 0;
+  padding: 8px 24px;
+  font-size: 36px;
+}
+
+.kindle-fridge {
+  width: 100%;
+  margin: 20px auto 0;
+  position: relative;
+  padding: 0;
+  border: 0;
+  font-size: 0;
+}
+
+.kindle-fridge-main,
+.kindle-fridge-door {
+  position: absolute;
+  display: block;
+  top: 0;
+  height: 100%;
+  border: 3px solid #111;
+  background: #fff;
+  font-size: 18px;
+}
+
+.kindle-fridge-hinges,
+.kindle-fridge-hinges i {
+  position: absolute;
+  display: block;
+}
+
+.kindle-fridge-hinges i {
+  background: #111;
+}
+
+.kindle-fridge-door {
+  padding: 0;
+}
+
+.kindle-zone {
+  display: block;
+  min-height: 0;
+  border: 0;
+  border-bottom: 1px solid #111;
+}
+
+.kindle-zone-band {
+  display: block;
+}
+
+.kindle-zone-band:last-child .kindle-zone {
+  border-bottom: 0;
+}
+
+.kindle-zone-band-split .kindle-zone:first-child {
+  border-right: 1px solid #111;
+}
+
+.kindle-zone:last-child {
+  border-bottom: 0;
+}
+
+.kindle-zone-title {
+  padding: 6px 8px;
+  border-bottom: 1px solid #111;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.kindle-slot {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid #111;
+  text-align: center;
+}
+
+.kindle-slot:last-child {
+  border-bottom: 0;
+}
+
+.kindle-zone-row {
+  white-space: nowrap;
+}
+
+.kindle-zone-row .kindle-slot {
+  display: inline-block;
+  vertical-align: top;
+  white-space: normal;
+  border-right: 1px solid #111;
+  border-bottom: 0;
+}
+
+.kindle-zone-row .kindle-slot:last-child {
+  border-right: 0;
+}
+
+.kindle-door-segment {
+  margin: 0;
+  border: 0;
+  border-bottom: 3px solid #111;
+}
+
+.kindle-door-segment:last-child {
+  border-bottom: 0;
+}
+
+.kindle-wide-zone {
+  margin: 0;
+  border: 1px solid #111;
+}
+
+.kindle-slot:active {
+  background: #111;
+  color: #fff;
+}
+
+.kindle-food-cluster {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: block;
+}
+
+.kindle-food {
+  position: absolute;
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+
+.kindle-food img {
+  display: block;
+  width: 36px;
+  height: 36px;
+  margin: 2px;
+}
+
+.kindle-food-count {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #111;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+
+.kindle-food-risk {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  min-width: 16px;
+  padding: 1px;
+  background: #111;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.kindle-slot:active .kindle-food img {
+  filter: invert(1);
+}
+
+.kindle-legend {
+  padding: 16px 8px 0;
+  color: #555;
+  font-size: 16px;
+  text-align: center;
+}
+
+.kindle-detail-content {
+  padding: 0 20px;
+  text-align: left;
+}
+
+.kindle-detail-title {
+  padding: 20px 0 12px;
+  font-size: 24px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.kindle-item {
+  display: table;
+  width: 100%;
+  min-height: 100px;
+  table-layout: fixed;
+  border-top: 1px solid #111;
+}
+
+.kindle-item-icon,
+.kindle-item-main,
+.kindle-item-actions {
+  display: table-cell;
+  vertical-align: middle;
+}
+
+.kindle-item-icon {
+  position: relative;
+  width: 88px;
+  padding: 12px;
+  text-align: center;
+}
+
+.kindle-item-icon-frame {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto;
+}
+
+.kindle-item-icon-frame img {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: block;
+  width: 48px;
+  height: 48px;
+  border: 0;
+}
+
+.kindle-item-icon-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 64px;
+  height: 64px;
+  fill: none;
+  stroke: #111;
+  stroke-width: 2;
+}
+
+.kindle-item-risk {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  padding: 1px;
+  background: #111;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.kindle-item-main {
+  padding: 12px 8px;
+}
+
+.kindle-item-name {
+  display: block;
+  max-width: 100%;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.kindle-item-category {
+  color: #777;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.kindle-item-meta {
+  margin-top: 8px;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.kindle-item-meta-primary {
+  display: block;
+}
+
+.kindle-item-meta small {
+  display: inline-block;
+  margin-right: 8px;
+  color: #777;
+  font-size: 15px;
+  vertical-align: middle;
+}
+
+.kindle-item-expiry {
+  padding: 2px 4px;
+  line-height: 1.25;
+}
+
+.kindle-item-expiry.is-expiring {
+  border: 2px solid #111;
+  color: #111 !important;
+}
+
+.kindle-item-expiry.is-expired {
+  background: #111;
+  color: #fff !important;
+}
+
+.kindle-item-note,
+.kindle-item-price {
+  display: block !important;
+  max-width: 100%;
+  word-break: break-all;
+}
+
+.kindle-item-price {
+  color: #111 !important;
+  font-weight: 700;
+}
+
+.kindle-item-actions {
+  width: 260px;
+  border-left: 2px solid #111;
+  line-height: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.kindle-item-actions button {
+  min-width: 72px;
+  min-height: 72px;
+  margin: 4px;
+  padding: 8px;
+  font-size: 32px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.kindle-item-actions strong {
+  display: inline-block;
+  min-width: 80px;
+  font-size: 28px;
+  line-height: 1;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.kindle-empty {
+  padding: 40px 20px;
+  color: #555;
+  font-size: 18px;
+  text-align: center;
+}
+
+.kindle-restock-content {
+  width: 100%;
+  padding: 0 8px 32px;
+  text-align: left;
+}
+
+.kindle-restock-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+
+.kindle-restock-table th,
+.kindle-restock-table td {
+  width: 50%;
+  padding: 8px;
+  vertical-align: top;
+}
+
+.kindle-restock-table th + th,
+.kindle-restock-table td + td {
+  border-left: 2px solid #111;
+}
+
+.kindle-restock-table thead th {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #111;
+  text-align: center;
+}
+
+.kindle-restock-week-title {
+  display: none;
+}
+
+.kindle-restock-entry {
+  padding: 10px 0;
+  border-bottom: 1px solid #777;
+  font-size: 20px;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.kindle-restock-entry:last-child {
+  border-bottom: 0;
+}
+
+.kindle-restock-week-empty {
+  padding: 12px 0;
+  color: #555;
+  text-align: center;
+}
+
+.kindle-restock-refresh {
+  padding-right: 0;
+  text-align: right;
+}
+
+.kindle-restock-empty {
+  padding: 56px 16px 16px;
+  text-align: center;
+}
+
+.kindle-recipe-page .kindle-header {
+  min-height: 72px;
+  height: 72px;
+}
+
+.kindle-recipe-page .kindle-header-cell,
+.kindle-recipe-page .kindle-header-action {
+  width: 72px;
+  height: 72px;
+  min-height: 72px;
+}
+
+.kindle-recipe-page .kindle-header-action {
+  font-size: 40px;
+}
+
+.kindle-recipe-page .kindle-header-action svg {
+  width: 60px;
+  height: 60px;
+}
+
+.kindle-recipe-content {
+  width: 100%;
+  padding: 12px 8px 20px;
+  text-align: left;
+}
+
+.kindle-recipe-tabs {
+  display: table;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 2px;
+  border-collapse: separate;
+  border-spacing: 2px;
+  background: #e6e7e1;
+  table-layout: fixed;
+}
+
+.kindle-recipe-tab {
+  display: table-cell;
+  width: 50%;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: #555;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.kindle-recipe-tab.is-active {
+  background: #fff;
+  color: #111;
+  font-weight: 700;
+}
+
+.kindle-recipe-day {
+  padding: 0 0 8px;
+  border-bottom: 1px solid #777;
+}
+
+.kindle-recipe-day + .kindle-recipe-day {
+  padding-top: 8px;
+}
+
+.kindle-recipe-day-title {
+  margin: 0 0 2px;
+  font-size: 21px;
+  line-height: 1.25;
+}
+
+.kindle-recipe-entry {
+  display: table;
+  width: 100%;
+  min-height: 72px;
+  border-top: 1px solid #ddd;
+  table-layout: fixed;
+}
+
+.kindle-recipe-entry-main {
+  display: table-cell;
+  width: auto;
+  padding: 6px 8px 6px 0;
+  vertical-align: middle;
+}
+
+.kindle-recipe-dish,
+.kindle-recipe-ingredients,
+.kindle-recipe-note {
+  display: block;
+  word-break: break-all;
+}
+
+.kindle-recipe-dish {
+  font-size: 21px;
+  line-height: 1.25;
+}
+
+.kindle-recipe-ingredients {
+  color: #555;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.kindle-recipe-ingredient {
+  display: inline-block;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.kindle-recipe-ingredient-icon {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.kindle-recipe-ingredient.is-missing {
+  color: #8a2018;
+  font-weight: 700;
+}
+
+.kindle-recipe-note {
+  color: #555;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.kindle-recipe-status {
+  display: table-cell;
+  width: 72px;
+  padding: 4px 0 4px 4px;
+  color: #111;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.kindle-recipe-status-button {
+  display: inline-block;
+  width: 60px;
+  min-width: 60px;
+  height: 60px;
+  min-height: 60px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: currentColor;
+  line-height: 0;
+  vertical-align: middle;
+}
+
+.kindle-recipe-status-button:disabled {
+  border-color: transparent;
+  color: inherit;
+}
+
+.kindle-recipe-completion-icon {
+  display: block;
+  width: 60px;
+  height: 60px;
+  fill: currentColor;
+}
+
+.kindle-recipe-status.is-complete,
+.kindle-recipe-entry.is-complete {
+  color: #777;
+}
+
+.kindle-recipe-entry.is-complete .kindle-recipe-dish {
+  text-decoration: line-through;
+}
+
+.kindle-recipe-empty {
+  margin: 0;
+  padding: 6px 0;
+  color: #777;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.kindle-recipe-footer {
+  min-height: 44px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+@media (max-width: 380px) {
+  .kindle-page {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .kindle-header h1 {
+    font-size: 26px;
+  }
+
+  .kindle-home-actions {
+    width: 224px;
+  }
+
+  .kindle-home-actions button {
+    width: 112px;
+  }
+
+  .kindle-home-header-actions .kindle-header-action {
+    width: 68px;
+    min-width: 68px;
+    min-height: 68px;
+    height: 68px;
+  }
+
+  .kindle-home-header-actions .kindle-header-action svg {
+    width: 56px;
+    height: 56px;
+  }
+
+  .kindle-home-header-actions .kindle-header-badge {
+    width: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .kindle-home-header-actions .kindle-header-badge svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .kindle-item-actions {
+    width: 260px;
+  }
+
+  .kindle-item-actions strong {
+    min-width: 80px;
+    font-size: 28px;
+  }
+}
