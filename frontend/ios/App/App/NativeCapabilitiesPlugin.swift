@@ -17,7 +17,34 @@ public class NativeCapabilitiesPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRec
         CAPPluginMethod(name: "getAppInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getNetworkStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickImage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeOrderScreenshot", returnType: CAPPluginReturnPromise),
     ]
+
+    static let maxImportedImageBytes = 10_000_000
+    // 快捷指令可能早于 WebView 注册监听。主线程上只暂存最近一张，读取后立即释放。
+    private static var pendingOrderScreenshot: (data: Data, mediaType: String)?
+    private static weak var instance: NativeCapabilitiesPlugin?
+
+    @MainActor
+    static func receiveOrderScreenshot(_ data: Data, mediaType: String) {
+        pendingOrderScreenshot = (data, mediaType)
+        instance?.notifyListeners("orderScreenshotReady", data: [:])
+    }
+
+    @objc func takeOrderScreenshot(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let screenshot = Self.pendingOrderScreenshot else {
+                call.resolve()
+                return
+            }
+            Self.pendingOrderScreenshot = nil
+            call.resolve([
+                "kind": "image",
+                "data": "data:\(screenshot.mediaType);base64,\(screenshot.data.base64EncodedString())",
+                "mediaType": screenshot.mediaType,
+            ])
+        }
+    }
 
     private var networkMonitor: NWPathMonitor?
     private var resumeObserver: NSObjectProtocol?
@@ -26,6 +53,7 @@ public class NativeCapabilitiesPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRec
 
     override public func load() {
         super.load()
+        Self.instance = self
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async { [weak self] in
@@ -128,7 +156,7 @@ public class NativeCapabilitiesPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRec
     private func resolveImage(_ data: Data, mediaType: String, name: String?) {
         guard let call = pendingImageCall else { return }
         pendingImageCall = nil
-        guard data.count <= 10_000_000 else {
+        guard data.count <= Self.maxImportedImageBytes else {
             call.reject("图片超过 10MB 限制", "IMAGE_TOO_LARGE")
             return
         }
@@ -165,7 +193,7 @@ public class NativeCapabilitiesPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRec
             result.itemProvider.loadDataRepresentation(forTypeIdentifier: typeIdentifier) { [weak self] data, error in
                 let mediaType = UTType(typeIdentifier)?.preferredMIMEType ?? ""
                 if let data {
-                    guard data.count <= 10_000_000 else {
+                    guard data.count <= Self.maxImportedImageBytes else {
                         DispatchQueue.main.async { self?.pendingImageCall?.reject("图片超过 10MB 限制", "IMAGE_TOO_LARGE"); self?.pendingImageCall = nil }
                         return
                     }

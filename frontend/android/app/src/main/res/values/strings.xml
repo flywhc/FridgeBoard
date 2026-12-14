@@ -4,4 +4,5 @@
     <string name="title_activity_main">家常食橱</string>
     <string name="package_name">com.fridgeboard.app</string>
     <string name="custom_url_scheme">com.fridgeboard.app</string>
+    <string name="shortcut_order_screenshot">识别订单截图</string>
 </resources>

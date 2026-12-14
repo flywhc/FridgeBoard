@@ -38,7 +38,7 @@ import { setTheme, THEME_REGISTRY, useTheme, type ThemeKey } from './theme'
 import { useHorizontalSwipeHandlers } from './horizontalSwipe'
 import { checkForAndroidUpdate, formatReleaseNotes, installAndroidUpdate, markAndroidUpdateCheck, openInstallSettings, shouldAutoCheckAndroidUpdate, type AndroidUpdateCheck } from './appUpdate'
 import { IosAppUpdate } from './IosAppUpdate'
-import { canInstallUnknownApps, getNativeAppInfo, subscribeApkUpdate, subscribeAppResume, type NativeAppInfo } from './nativeBridge'
+import { canInstallUnknownApps, getNativeAppInfo, subscribeApkUpdate, subscribeAppResume, subscribeOrderScreenshot, type NativeAppInfo, type OrderScreenshotImport } from './nativeBridge'
 import { PwaInstallPrompt, PwaScanner, type BeforeInstallPromptEvent } from './pwaInstallAndScanner'
 import { PageRefreshQueue } from './pageRefreshQueue'
 import { addLocalCalendarDays, getLocalMonday } from './recipeCalendar'
@@ -617,6 +617,9 @@ export function App() {
   const [inventoryExpiryStatus, setInventoryExpiryStatus] = useState<InventoryExpiryStatus | undefined>()
   const [inventorySlotId, setInventorySlotId] = useState<string | undefined>()
   const [inventoryMode, setInventoryMode] = useState<'add' | 'list' | 'edit' | 'recognition'>('add')
+  const screenshotSerial = useRef(0)
+  const [pendingScreenshot, setPendingScreenshot] = useState<{ id: number; payload: OrderScreenshotImport } | null>(null)
+  const [activeScreenshot, setActiveScreenshot] = useState<(NonNullable<typeof pendingScreenshot> & { refrigeratorId: string }) | null>(null)
   const [inventoryItemId, setInventoryItemId] = useState<string | undefined>()
   const [highlightedSlotId, setHighlightedSlotId] = useState<string | undefined>()
   const [searchQuery, setSearchQuery] = useState('')
@@ -659,6 +662,21 @@ export function App() {
   const activeWorkspaceIdRef = useRef(initialRefrigerator?.id ?? '')
   const fridgeSwipeInFlight = useRef(false)
   const activeRefrigeratorId = layout?.refrigerator_id
+
+  const screenshotFridge = fridges.find(fridge => fridge.id === activeRefrigeratorId &&
+    fridge.setup_status === 'ready' && getRefrigeratorCapabilities(fridge).canWriteInventory)
+
+  useEffect(() => subscribeOrderScreenshot(payload => setPendingScreenshot({ id: --screenshotSerial.current, payload })), [])
+
+  // 等待现有登录与冰箱启动流程就绪，随后独立打开识别层以保留下层页面。
+  if (activeScreenshot && (ownerState === 'signed-out' || activeRefrigeratorId !== activeScreenshot.refrigeratorId)) {
+    setActiveScreenshot(null)
+  } else if (pendingScreenshot && !activeScreenshot && ownerState === 'signed-in' && screenshotFridge &&
+      !creating && setupStep === 'none' && !scanning && !pairToken && !bootstrapToken &&
+      !(pairingIntentResume && resumedPairingIntent) && !settingsLoading && !saving && !p7Transition) {
+    setActiveScreenshot({ ...pendingScreenshot, refrigeratorId: screenshotFridge.id })
+    setPendingScreenshot(null)
+  }
 
   const invalidatePageRefreshes = useCallback(() => {
     ownerLoadGeneration.current += 1
@@ -1288,6 +1306,7 @@ export function App() {
   }
   const switchOwnerAccount = async () => {
     forceOwnerLoginRef.current = true
+    setPendingScreenshot(null)
     invalidatePageRefreshes()
     try {
       if (appRuntime.kind === 'capacitor') await logoutMobileSession()
@@ -1702,13 +1721,13 @@ export function App() {
         if (startupNetworkWaiting) { setStartupNetworkUnavailable(true); return }
         startOwnerLogin()
       }}
-      loginPending={mobileLoginPending || browserLoginPending} message={message}
+      loginPending={mobileLoginPending || browserLoginPending} message={message || (pendingScreenshot ? '请先登录或绑定冰箱，随后可继续识别订单截图。' : '')}
     />
     {startupNetworkUnavailable && <NoticeDialog title="需要网络连接" message={IOS_NETWORK_STARTUP_MESSAGE} onClose={() => setStartupNetworkUnavailable(false)} />}
   </>
   if (settingsLoading) return <FridgeSettingsLoading onBack={() => { settingsRequestId.current += 1; setSettingsLoading(false); replaceP7(settingsReturn) }} />
 
-  const renderP7Page = (view: P7View) => {
+  const renderP7Page = (view: P7View, screenshotImport?: OrderScreenshotImport) => {
     if (view === 'me') return <MeHome account={ownerAccount} theme={theme} notificationCount={visibleNotifications.length} onNotifications={() => { if (layout) pushP7('notification-inbox'); else setMessage('请先选择一台冰箱。') }} onAbout={() => pushP7('about')} onPreferences={() => pushP7('preferences')} onHome={() => replaceP7(layout ? 'home' : 'switcher')} onRecipes={() => replaceP7(layout ? 'recipes' : 'switcher')} onShopping={() => replaceP7(layout ? 'shopping' : 'switcher')} onSwitchAccount={() => void switchOwnerAccount()} />
     if (view === 'preferences') return <ThemePreferencesPage theme={theme} onBack={() => popP7()} onOpenThemeSettings={() => pushP7('theme-settings')} onNotificationSettings={() => { if (layout) pushP7('notifications'); else setMessage('请先选择一台冰箱。') }} />
     if (view === 'theme-settings') return <ThemeSettingsPage theme={theme} onBack={() => popP7()} onSelect={selectedTheme => { setTheme(selectedTheme); popP7() }} />
@@ -1734,7 +1753,7 @@ export function App() {
     if (view === 'notification-inbox') return <NotificationsPage refrigerator={currentFridge} notifications={visibleNotifications} onBack={() => popP7()} />
     if (view === 'notifications') return <NotificationSettings refrigerator={currentFridge} settings={notificationSettings} onSave={saveNotificationSettings} onBack={() => popP7()} />
     if (view === 'expiry') return <ExpirySettingsPage refrigerator={currentFridge} expiry={expiry} onSaveExpiry={saveExpirySettings} onBack={() => popP7()} />
-    if (view === 'inventory') return <Suspense fallback={<PageLoadFallback />}><LazyInventoryFlow layout={layout} categories={categories} icons={icons} inventory={inventory} refrigerator={currentFridge} saving={saving} initialSlotId={inventorySlotId} initialItemId={inventoryItemId} initialView={inventoryMode} initialExpiryStatus={inventoryExpiryStatus} onBack={() => { setInventorySlotId(undefined); setInventoryItemId(undefined); setInventoryExpiryStatus(undefined); setInventoryMode('add'); popP7() }} onSelectFridge={(fridge, slotId) => void openLayout(fridge, slotId)} onRenameSlot={renameStorageSlot} onCreateCategory={createP5Category} onCatalogChanged={async () => { await loadInventoryWorkspace(currentFridge, 'manual'); void startBackgroundRefresh(fridges, currentFridge.id, true).catch(() => undefined) }} onSave={saveP5Inventory} onDelete={deleteP5Inventory} onMoveSelected={items => beginInventoryMove(items, icons, 'inventory')} onDeleteSelected={deleteP5InventorySelected} onClassifySelected={classifyP5InventorySelected} />{moveItems.length > 0 && <Suspense fallback={null}><LazyInventoryMoveFlow items={moveItems} icons={moveIcons} refrigerators={fridges} currentRefrigeratorId={currentFridge.id} onClose={() => setMoveItems([])} onComplete={completeInventoryMove} /></Suspense>}</Suspense>
+    if (view === 'inventory') return <Suspense fallback={<PageLoadFallback />}><LazyInventoryFlow layout={layout} categories={categories} icons={icons} inventory={inventory} refrigerator={currentFridge} saving={saving} screenshotImport={screenshotImport} initialSlotId={screenshotImport ? undefined : inventorySlotId} initialItemId={screenshotImport ? undefined : inventoryItemId} initialView={screenshotImport ? 'add' : inventoryMode} initialExpiryStatus={screenshotImport ? undefined : inventoryExpiryStatus} onBack={screenshotImport ? () => setActiveScreenshot(null) : () => { setInventorySlotId(undefined); setInventoryItemId(undefined); setInventoryExpiryStatus(undefined); setInventoryMode('add'); popP7() }} onSelectFridge={(fridge, slotId) => void openLayout(fridge, slotId)} onRenameSlot={renameStorageSlot} onCreateCategory={createP5Category} onCatalogChanged={async () => { await loadInventoryWorkspace(currentFridge, 'manual'); void startBackgroundRefresh(fridges, currentFridge.id, true).catch(() => undefined) }} onSave={saveP5Inventory} onDelete={deleteP5Inventory} onMoveSelected={items => beginInventoryMove(items, icons, 'inventory')} onDeleteSelected={deleteP5InventorySelected} onClassifySelected={classifyP5InventorySelected} />{!screenshotImport && moveItems.length > 0 && <Suspense fallback={null}><LazyInventoryMoveFlow items={moveItems} icons={moveIcons} refrigerators={fridges} currentRefrigeratorId={currentFridge.id} onClose={() => setMoveItems([])} onComplete={completeInventoryMove} /></Suspense>}</Suspense>
     if (view === 'search') return <Suspense fallback={<PageLoadFallback />}><LazyInventorySearch key={inventorySearchRefreshNonce} query={searchQuery} fridges={fridges} onBack={() => popP7()} onSelectFridge={(fridge, slotId) => void openLayout(fridge, slotId)} onOpenItem={result => void openSearchResult(result)} onMoveSelected={(items, selectedIcons) => beginInventoryMove(items, selectedIcons, 'search')} onDeleteSelected={deleteP5InventorySelected} onInventoryChanged={(refrigerator, saved) => {
       const key = refrigeratorWorkspaceCacheKey(refrigerator.id)
       pageRefreshGuard.markMutation(key)
@@ -1768,7 +1787,18 @@ export function App() {
     return <PageStack pages={setupStack.filter(page => page.value !== 'none').map(page => ({ id: page.id, element: renderSetupPage(page.value) }))} transition={setupTransition} />
   }
 
-  const appPageStack = <PageStack pages={p7Stack.map(page => ({ id: page.id, element: renderP7Page(page.value) }))} transition={p7Transition} />
+  const pages = p7Stack.map(page => ({ id: page.id, element: renderP7Page(page.value) }))
+  if (activeScreenshot && activeScreenshot.refrigeratorId === screenshotFridge?.id) {
+    pages.push({ id: activeScreenshot.id, element: renderP7Page('inventory', activeScreenshot.payload) })
+  }
+  const appPageStack = <PageStack pages={pages} transition={p7Transition} />
   if (scanning) return <PageStack pages={[{ id: 0, element: appPageStack }, { id: 1, element: <PwaScanner onClose={closeScanner} onScanResult={displayScanPending ? handleDisplayScanResult : undefined} targetRefrigeratorId={scannerTarget.refrigeratorId} displayBindingPurpose={scannerTarget.purpose} /> }]} transition={null} />
-  return appPageStack
+  return <>
+    {appPageStack}
+    {pendingScreenshot && !activeScreenshot && !screenshotFridge && refreshState !== 'loading' && <NoticeDialog
+      title="请选择目标冰箱"
+      message="当前没有可用的目标冰箱。请选择一台已完成设置且可编辑的冰箱后，重新导入截图。"
+      onClose={() => setPendingScreenshot(null)}
+    />}
+  </>
 }

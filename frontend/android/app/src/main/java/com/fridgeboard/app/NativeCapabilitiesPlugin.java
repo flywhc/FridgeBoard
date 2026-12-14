@@ -3,6 +3,7 @@ package com.fridgeboard.app;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -10,12 +11,12 @@ import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Process;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
@@ -50,6 +51,10 @@ import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "NativeCapabilities")
 public class NativeCapabilitiesPlugin extends Plugin {
+    private static final String ORDER_SCREENSHOT_ACTION = "com.fridgeboard.app.RECOGNIZE_ORDER_SCREENSHOT";
+    private JSObject pendingOrderScreenshot;
+    private int orderScreenshotGeneration;
+    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
     private static final long MAX_APK_BYTES = 256L * 1024L * 1024L;
     private static final long MAX_ICON_BYTES = 10L * 1024L * 1024L;
     private static final long MAX_ICON_PIXELS = 16_000_000L;
@@ -92,6 +97,7 @@ public class NativeCapabilitiesPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        imageExecutor.shutdownNow();
         updateExecutor.shutdownNow();
         if (backCallback != null) {
             backCallback.remove();
@@ -102,6 +108,73 @@ public class NativeCapabilitiesPlugin extends Plugin {
             networkCallback = null;
         }
         super.handleOnDestroy();
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        if (intent == null) return;
+        if (ORDER_SCREENSHOT_ACTION.equals(intent.getAction())) {
+            intent.setAction(null);
+            publishOrderScreenshot(++orderScreenshotGeneration, new JSObject().put("kind", "picker"));
+            return;
+        }
+        if (!Intent.ACTION_SEND.equals(intent.getAction()) || intent.getType() == null
+                || !intent.getType().startsWith("image/")) return;
+
+        int generation = ++orderScreenshotGeneration;
+        pendingOrderScreenshot = null;
+        Uri uri = takeSharedImageUri(intent);
+        // 只读取发送方为本次分享授权的 content URI，防止借用应用自身的访问权限。
+        if (uri == null || !"content".equals(uri.getScheme()) || getContext().checkUriPermission(
+                uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                != PackageManager.PERMISSION_GRANTED) {
+            publishOrderScreenshotError(generation);
+            return;
+        }
+        imageExecutor.execute(() -> {
+            try {
+                JSObject image = readImage(uri, true).put("kind", "image");
+                getActivity().runOnUiThread(() -> publishOrderScreenshot(generation, image));
+            } catch (IOException | RuntimeException error) {
+                getActivity().runOnUiThread(() -> publishOrderScreenshotError(generation));
+            }
+        });
+    }
+
+    private Uri takeSharedImageUri(Intent intent) {
+        try {
+            ClipData clip = intent.getClipData();
+            if (clip != null && clip.getItemCount() != 1) return null;
+            Uri uri = androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);
+            if (uri != null) return uri;
+            return clip == null ? null : clip.getItemAt(0).getUri();
+        } catch (RuntimeException error) {
+            return null;
+        } finally {
+            intent.setAction(null);
+            intent.removeExtra(Intent.EXTRA_STREAM);
+            intent.setClipData(null);
+        }
+    }
+
+    private void publishOrderScreenshotError(int generation) {
+        publishOrderScreenshot(generation, new JSObject().put("kind", "error"));
+    }
+
+    private void publishOrderScreenshot(int generation, JSObject payload) {
+        if (generation != orderScreenshotGeneration) return;
+        pendingOrderScreenshot = payload;
+        notifyListeners("orderScreenshotReady", new JSObject());
+    }
+
+    @PluginMethod
+    public void takeOrderScreenshot(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject payload = pendingOrderScreenshot;
+            pendingOrderScreenshot = null;
+            if (payload == null) call.resolve();
+            else call.resolve(payload);
+        });
     }
 
     @PluginMethod
@@ -134,11 +207,17 @@ public class NativeCapabilitiesPlugin extends Plugin {
             return;
         }
         Uri uri = result.getData().getData();
-        updateExecutor.execute(() -> readPickedImage(call, uri));
+        imageExecutor.execute(() -> {
+            try {
+                JSObject image = readImage(uri, false);
+                getBridge().executeOnMainThread(() -> call.resolve(image));
+            } catch (IOException | RuntimeException error) {
+                getBridge().executeOnMainThread(() -> call.reject("无法读取图片，请改用页面文件选择器", "IMAGE_READ_FAILED", error));
+            }
+        });
     }
 
-    /** Reads picker content away from the UI thread and resolves the JS promise on it. */
-    private void readPickedImage(PluginCall call, Uri uri) {
+    private JSObject readImage(Uri uri, boolean verifySharedImage) throws IOException {
         try (java.io.InputStream input = getContext().getContentResolver().openInputStream(uri)) {
             if (input == null) throw new IOException("无法读取图片");
             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
@@ -149,8 +228,13 @@ public class NativeCapabilitiesPlugin extends Plugin {
                 if (output.size() > MAX_ICON_BYTES) throw new IOException("图片超过 10MB 限制");
             }
             byte[] bytes = output.toByteArray();
-            if (bytes.length > MAX_ICON_BYTES) throw new IOException("图片超过 10MB 限制");
             String mediaType = getContext().getContentResolver().getType(uri);
+            if (verifySharedImage) {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                mediaType = bounds.outMimeType;
+            }
             if ("image/heic".equalsIgnoreCase(mediaType) || "image/heif".equalsIgnoreCase(mediaType)) {
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
                 bounds.inJustDecodeBounds = true;
@@ -174,14 +258,10 @@ public class NativeCapabilitiesPlugin extends Plugin {
             if (mediaType == null || !java.util.Arrays.asList("image/png", "image/jpeg", "image/webp").contains(mediaType.toLowerCase(Locale.ROOT))) {
                 throw new IOException("文件不是受支持的图片");
             }
-            final byte[] resultBytes = bytes;
-            final String resultMediaType = mediaType;
-            getBridge().executeOnMainThread(() -> call.resolve(new JSObject()
-                    .put("data", "data:" + resultMediaType + ";base64," + Base64.encodeToString(resultBytes, Base64.NO_WRAP))
-                    .put("mediaType", resultMediaType)
-                    .put("name", uri.getLastPathSegment())));
-        } catch (IOException exception) {
-            getBridge().executeOnMainThread(() -> call.reject("无法读取图片，请改用页面文件选择器", "IMAGE_READ_FAILED", exception));
+            return new JSObject()
+                    .put("data", "data:" + mediaType + ";base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
+                    .put("mediaType", mediaType)
+                    .put("name", verifySharedImage ? "screenshot" : uri.getLastPathSegment());
         }
     }
 

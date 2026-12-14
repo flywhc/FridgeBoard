@@ -1673,7 +1673,7 @@ describe('物品列表', () => {
 
 describe('扫码调用方返回', () => {
   it('InventoryFlow 的外层返回目标由调用入口保存，首页扫码关闭后回首页', () => {
-    expect(appSource).toContain("onBack={() => { setInventorySlotId(undefined); setInventoryItemId(undefined); setInventoryExpiryStatus(undefined); setInventoryMode('add'); popP7() }}")
+    expect(appSource).toContain("setInventorySlotId(undefined); setInventoryItemId(undefined); setInventoryExpiryStatus(undefined); setInventoryMode('add'); popP7()")
     expect(appSource).toContain("setInventoryMode('recognition'); pushP7('inventory')")
     expect(appSource).toContain("setInventoryMode('list'); pushP7('inventory')")
   })

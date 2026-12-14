@@ -432,6 +432,8 @@ button:disabled { opacity: .6; } .danger { background: var(--danger); border-col
 .p6-order-intro { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; color: var(--muted); }
 .p6-order-intro p { margin: 0; font-size: 14px; line-height: 1.4; }
 .p6-order-intro span { font-size: 20px; }
+.p6-order-screenshot-body { position: relative; }
+.p6-order-screenshot { display: block; width: 100%; height: auto; }
 .p6-order-list { display: grid; gap: 0; border-top: 1px solid var(--line); }
 .p6-order-item { min-height: 76px; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--ink); }
 .p6-order-item input { width: 22px; height: 22px; min-height: 22px; margin: 0; accent-color: var(--ink); }

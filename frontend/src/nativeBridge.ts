@@ -7,7 +7,11 @@ export type NativeAppInfo = { platform: 'android' | 'ios' | 'web'; versionName: 
 export type ApkUpdateEvent = { state: 'download-failed' | 'installing' | 'install-failed' | 'installed'; message?: string; code?: string }
 export type NativeSystemBarOptions = { color: string; style: 'LIGHT' | 'DARK' }
 
+type NativeOrderScreenshot = { kind: 'picker' | 'error' } | { kind: 'image'; data: string; mediaType: string }
+export type OrderScreenshotImport = { kind: 'picker' | 'error' } | { kind: 'image'; image: Blob }
+
 type NativeCapabilitiesPlugin = {
+  takeOrderScreenshot: () => Promise<NativeOrderScreenshot | Record<string, never> | undefined>
   pickImage: (options: { source: 'photo' | 'file' }) => Promise<{ data: string; mediaType: string; name?: string }>
   share: (payload: NativeSharePayload) => Promise<void>
   writeClipboard: (options: { text: string }) => Promise<void>
@@ -19,11 +23,12 @@ type NativeCapabilitiesPlugin = {
   openInstallSettings: () => Promise<void>
   getNetworkStatus: () => Promise<{ connected: boolean }>
   setSystemBars: (options: NativeSystemBarOptions) => Promise<void>
-  addListener: (eventName: 'networkChange' | 'backButton' | 'apkUpdate' | 'appResume', listener: (event: { connected?: boolean } & ApkUpdateEvent) => void) => Promise<{ remove: () => Promise<void> }>
+  addListener: (eventName: 'networkChange' | 'backButton' | 'apkUpdate' | 'appResume' | 'orderScreenshotReady', listener: (event: { connected?: boolean } & ApkUpdateEvent) => void) => Promise<{ remove: () => Promise<void> }>
 }
 
 const NativeCapabilities = registerPlugin<NativeCapabilitiesPlugin>('NativeCapabilities', {
   web: () => ({
+    takeOrderScreenshot: async () => ({}),
     pickImage: async () => { throw new Error('当前浏览器请使用页面文件选择器') },
     share: async () => undefined,
     writeClipboard: async ({ text }: { text: string }) => { await navigator.clipboard?.writeText(text) },
@@ -43,6 +48,53 @@ const NativeCapabilities = registerPlugin<NativeCapabilitiesPlugin>('NativeCapab
 export async function pickNativeImage(source: 'photo' | 'file'): Promise<{ data: string; mediaType: string; name?: string }> {
   if (appRuntime.kind !== 'capacitor') throw new Error('当前浏览器请使用页面文件选择器')
   return NativeCapabilities.pickImage({ source })
+}
+
+/** 消费系统交来的最近一张截图，监听注册后再读取以覆盖冷启动。 */
+export function subscribeOrderScreenshot(listener: (item: OrderScreenshotImport) => void): () => void {
+  if (appRuntime.kind !== 'capacitor') return () => undefined
+  let active = true
+  let remove: (() => Promise<void>) | undefined
+  let reading = false
+  let pending = false
+  const read = async () => {
+    pending = true
+    if (reading) return
+    reading = true
+    try {
+      while (active && pending) {
+        pending = false
+        try {
+          const payload = await NativeCapabilities.takeOrderScreenshot()
+          if (!active || !payload?.kind) continue
+          if (payload.kind === 'image') listener({ kind: 'image', image: nativeOrderImage(payload.data, payload.mediaType) })
+          else listener({ kind: payload.kind })
+        } catch {
+          if (active) listener({ kind: 'error' })
+        }
+      }
+    } finally {
+      reading = false
+    }
+  }
+  void NativeCapabilities.addListener('orderScreenshotReady', () => void read()).then(handle => {
+    if (!active) return handle.remove()
+    remove = handle.remove
+    return read()
+  }).catch(() => undefined)
+  return () => {
+    active = false
+    void remove?.()
+  }
+}
+
+function nativeOrderImage(data: string, mediaType: string): Blob {
+  const prefix = `data:${mediaType};base64,`
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(mediaType) || !data.startsWith(prefix)) {
+    throw new Error('截图格式无效')
+  }
+  const decoded = atob(data.slice(prefix.length))
+  return new Blob([Uint8Array.from(decoded, character => character.charCodeAt(0))], { type: mediaType })
 }
 
 export type NetworkStatus = { connected: boolean }

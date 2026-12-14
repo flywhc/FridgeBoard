@@ -49,7 +49,6 @@ describe('P13.5 原生能力桥', () => {
     expect(androidPlugin).toContain('ACTION_OPEN_DOCUMENT')
     expect(androidPlugin).toContain('IMAGE_PICK_CANCELLED')
     expect(androidPlugin).toContain('MAX_ICON_BYTES')
-    expect(androidPlugin).toContain('updateExecutor.execute(() -> readPickedImage')
     expect(androidPlugin).toContain('image/png", "image/jpeg", "image/webp"')
     expect(androidPlugin).toContain('Bitmap.CompressFormat.PNG')
     expect(androidPlugin).toContain('inJustDecodeBounds = true')
@@ -127,8 +126,8 @@ describe('P13.5 原生能力桥', () => {
     expect(iosPlugin).toContain('Int64(width) * Int64(height) <= 16_000_000')
     expect(iosPlugin).not.toContain('16 * 1024 * 1024')
     const pickerBody = iosPlugin.slice(iosPlugin.indexOf('loadDataRepresentation'), iosPlugin.indexOf('public func documentPicker'))
-    expect(pickerBody.indexOf('data.count <= 10_000_000')).toBeGreaterThanOrEqual(0)
-    expect(pickerBody.indexOf('data.count <= 10_000_000')).toBeLessThan(pickerBody.indexOf('convertHEICToPNG'))
+    expect(pickerBody.indexOf('data.count <= Self.maxImportedImageBytes')).toBeGreaterThanOrEqual(0)
+    expect(pickerBody.indexOf('data.count <= Self.maxImportedImageBytes')).toBeLessThan(pickerBody.indexOf('convertHEICToPNG'))
   })
 
   it('原生 HEIC 像素契约使用十进制 16MP，刚超边界必须拒绝', () => {

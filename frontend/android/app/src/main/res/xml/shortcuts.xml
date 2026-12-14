@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="order-screenshot"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_order_screenshot">
+        <intent
+            android:action="com.fridgeboard.app.RECOGNIZE_ORDER_SCREENSHOT"
+            android:targetPackage="com.fridgeboard.app"
+            android:targetClass="com.fridgeboard.app.MainActivity" />
+    </shortcut>
+</shortcuts>

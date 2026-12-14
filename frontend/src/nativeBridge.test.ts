@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const nativePlugin = vi.hoisted(() => ({
   addListener: vi.fn(),
+  takeOrderScreenshot: vi.fn(),
   downloadAndInstallApk: vi.fn(),
   getAppInfo: vi.fn(),
   getNetworkStatus: vi.fn(),
@@ -21,6 +22,7 @@ import { shareContent, subscribeNativeBack, subscribeNetworkStatus } from './nat
 describe('nativeBridge 监听生命周期', () => {
   beforeEach(() => {
     nativePlugin.addListener.mockReset()
+    nativePlugin.takeOrderScreenshot.mockReset()
     nativePlugin.downloadAndInstallApk.mockReset()
     nativePlugin.getAppInfo.mockReset()
     nativePlugin.openExternalUrl.mockReset()
@@ -30,6 +32,41 @@ describe('nativeBridge 监听生命周期', () => {
       configurable: true,
       value: { writeText: vi.fn(async () => undefined) },
     })
+  })
+
+  it('空启动没有导入错误，随后可接收截图和桌面快捷方式', async () => {
+    const { subscribeOrderScreenshot } = await import('./nativeBridge')
+    let emit: (() => void) | undefined
+    const remove = vi.fn(async () => undefined)
+    nativePlugin.addListener.mockImplementation((event: string, callback: () => void) => {
+      if (event === 'orderScreenshotReady') emit = callback
+      return Promise.resolve({ remove })
+    })
+    nativePlugin.takeOrderScreenshot.mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ kind: 'image', data: 'data:image/png;base64,dGVzdA==', mediaType: 'image/png' })
+      .mockResolvedValueOnce({ kind: 'picker' }).mockResolvedValue({})
+    const received = vi.fn()
+    const cleanup = subscribeOrderScreenshot(received)
+    await vi.waitFor(() => expect(nativePlugin.takeOrderScreenshot).toHaveBeenCalledOnce())
+    expect(received).not.toHaveBeenCalled()
+    emit?.()
+    await vi.waitFor(() => expect(received).toHaveBeenCalledOnce())
+    expect(received.mock.calls[0][0].image.type).toBe('image/png')
+    expect(await received.mock.calls[0][0].image.text()).toBe('test')
+    emit?.()
+    await vi.waitFor(() => expect(received).toHaveBeenLastCalledWith({ kind: 'picker' }))
+    cleanup()
+    expect(remove).toHaveBeenCalledOnce()
+  })
+
+  it('监听注册完成即读取冷启动暂存的入口', async () => {
+    const { subscribeOrderScreenshot } = await import('./nativeBridge')
+    nativePlugin.addListener.mockResolvedValue({ remove: vi.fn(async () => undefined) })
+    nativePlugin.takeOrderScreenshot.mockResolvedValueOnce({ kind: 'picker' })
+    const received = vi.fn()
+    const cleanup = subscribeOrderScreenshot(received)
+    await vi.waitFor(() => expect(received).toHaveBeenCalledExactlyOnceWith({ kind: 'picker' }))
+    cleanup()
   })
 
   it('Android 主题切换同步系统栏颜色和图标样式', async () => {

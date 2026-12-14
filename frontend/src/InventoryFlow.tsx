@@ -18,6 +18,8 @@ import { formatQuantity, parseQuantity, stepQuantity } from './quantity'
 import { useTheme } from './theme'
 import { SubcategoryIconEditor } from './SubcategoryIconEditor'
 import { OrderRecognitionList, RecognitionProgress } from './inventoryRecognitionComponents'
+import { OrderScreenshotReview } from './OrderScreenshotReview'
+import { pickNativeImage, type OrderScreenshotImport } from './nativeBridge'
 export { OrderRecognitionList, RecognitionProgress } from './inventoryRecognitionComponents'
 
 function todayIso(): string {
@@ -37,11 +39,12 @@ function deduplicateCategories(items: Category[], keyOf: (item: Category) => str
   })
 }
 
-export function InventoryFlow({ layout, categories, icons, inventory, refrigerator, saving, initialSlotId, initialItemId, initialView = 'add', initialExpiryStatus, onBack, onSelectFridge, onRenameSlot, onCatalogChanged, onSave, onDelete, onMoveSelected, onDeleteSelected, onClassifySelected }: {
+export function InventoryFlow({ layout, categories, icons, inventory, refrigerator, saving, initialSlotId, initialItemId, initialView = 'add', initialExpiryStatus, screenshotImport, onBack, onSelectFridge, onRenameSlot, onCatalogChanged, onSave, onDelete, onMoveSelected, onDeleteSelected, onClassifySelected }: {
   layout: Layout; categories: Category[]; icons: Icon[]; inventory: InventoryBatch[]; refrigerator: Refrigerator; saving: boolean; onBack: () => void
   onSelectFridge: (refrigerator: Refrigerator, storageSlotId?: string) => void
   onRenameSlot?: (slotId: string, name: string) => Promise<string | null>
   initialSlotId?: string; initialItemId?: string; initialView?: 'add' | 'list' | 'edit' | 'recognition'; initialExpiryStatus?: InventoryExpiryStatus
+  screenshotImport?: OrderScreenshotImport
   onCreateCategory: (parentId: string, name: string, iconKey: string) => Promise<Category | undefined>
   onCatalogChanged: () => Promise<void>
   onSave: (draft: { id?: string; subcategoryId: string; slotId: string; itemName: string; quantity: number; bestBefore: string; bestBeforeChanged?: boolean; description: string; productionDate: string; price: string; barcode: string; mergeSameName?: boolean }) => Promise<boolean>
@@ -52,12 +55,12 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
 }) {
   const theme = useTheme()
   const pageActive = usePageStackActive()
-  type View = 'list' | 'add' | 'recognition' | 'order' | 'location' | 'custom' | 'edit'
+  type View = 'list' | 'add' | 'recognition' | 'order-screenshot' | 'order' | 'location' | 'custom' | 'edit'
   const parents = categories.filter(item => !item.parent_id)
   const subcategories = categories.filter(item => item.parent_id)
   const returnToList = initialView === 'list' || initialView === 'edit'
   const initialItem = initialItemId ? inventory.find(item => item.id === initialItemId) : undefined
-  const initialFlowView: View = initialView === 'recognition' ? 'recognition' : initialView === 'edit' && initialItem ? 'edit' : returnToList ? 'list' : 'add'
+  const initialFlowView: View = screenshotImport ? 'order-screenshot' : initialView === 'recognition' ? 'recognition' : initialView === 'edit' && initialItem ? 'edit' : returnToList ? 'list' : 'add'
   const { entries: flowStack, current: view, transition: flowTransition, push: pushView, replace: replaceFlowView, pop: popView } = usePageStack<View>(initialFlowView)
   type FlowHistoryEntry = { view: View; query: string; activeGroupId: string; catalogExpanded: boolean }
   const flowHistoryRef = useRef<FlowHistoryEntry[]>([])
@@ -80,7 +83,12 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
     if (typeof navigator !== 'undefined' && !navigator.mediaDevices?.getUserMedia) return '当前浏览器没有提供相机能力。请使用 HTTPS 打开 PWA，或选择照片识别。'
     return ''
   })
-  const [errorNotice, setErrorNotice] = useState('')
+  const [errorNotice, setErrorNotice] = useState(screenshotImport?.kind === 'error'
+    ? '无法读取分享的截图，请重新选择图片。'
+    : '')
+  const [orderScreenshot, setOrderScreenshot] = useState(screenshotImport?.kind === 'image' ? screenshotImport.image : undefined)
+  const screenshotRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => screenshotRequest.current?.abort(), [])
   const [recognizing, setRecognizing] = useState(false)
   const [recognitionStatus, setRecognitionStatus] = useState('正在识别…')
   const [recognitionText, setRecognitionText] = useState('')
@@ -90,7 +98,7 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
   const [categoryMatching, setCategoryMatching] = useState<CategoryMatchState>('idle')
   const [categoryMatchTextLength, setCategoryMatchTextLength] = useState(0)
   const [categoryMatchMessage, setCategoryMatchMessage] = useState('')
-  const [cameraOpen, setCameraOpen] = useState(initialView === 'recognition')
+  const [cameraOpen, setCameraOpen] = useState(!screenshotImport && initialView === 'recognition')
   const [cameraReady, setCameraReady] = useState(false)
   const [cameraCapturing, setCameraCapturing] = useState(false)
   const [cameraSession, setCameraSession] = useState(0)
@@ -101,6 +109,7 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
   const [orderCategoryIndex, setOrderCategoryIndex] = useState<number | null>(null)
   const [orderLocationIndex, setOrderLocationIndex] = useState<number | null>(null)
   const [addingOrder, setAddingOrder] = useState(false)
+  const orderSaveInFlight = useRef(false)
   const [locationOpen, setLocationOpen] = useState(false)
   const [addAnimation, setAddAnimation] = useState(false)
   const [slotTransitioning, setSlotTransitioning] = useState(false)
@@ -534,6 +543,20 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
       scheduleRecognitionCameraRetry('没有识别到条码或二维码，请对准后重试。')
     } finally { setRecognizing(false) }
   }
+  const recognizePhoto = async (file: Blob, signal?: AbortSignal) => {
+    const image = await prepareRecognitionPhoto(file)
+    if (signal?.aborted) throw new DOMException('识别已取消', 'AbortError')
+    setRecognitionStatus('正在上传照片并请求识别…')
+    return streamRequest<RecognitionResult>('/api/recognition/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image_base64: image.imageBase64, content_type: image.contentType, mode: 'photo', refrigerator_id: refrigerator.id }),
+      signal,
+    }, event => handleModelStreamEvent(event, setRecognitionStatus, setRecognitionText, setRecognitionTextLength))
+  }
+  const startPhotoRecognition = () => {
+    setRecognizing(true); setNotice(''); setRecognitionStatus('正在读取并压缩照片…'); setRecognitionText(''); setRecognitionTextLength(0)
+  }
   const handlePhotoSelected = async (file: File | undefined) => {
     if (!file) {
       if (photoInputRef.current) photoInputRef.current.value = ''
@@ -542,21 +565,52 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
     if (!file.type.startsWith('image/')) { setNotice('请选择图片文件。'); return }
     recognitionErrorRef.current = false
     setRecognitionError('')
-    setRecognizing(true); setNotice(''); setRecognitionStatus('正在读取并压缩照片…'); setRecognitionText(''); setRecognitionTextLength(0)
+    startPhotoRecognition()
     try {
-      const image = await prepareRecognitionPhoto(file)
-      setRecognitionStatus('正在上传照片并请求识别…')
-      const applied = applyRecognitionResult(await streamRequest<RecognitionResult>('/api/recognition/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image_base64: image.imageBase64, content_type: image.contentType, mode: 'photo', refrigerator_id: refrigerator.id }),
-      }, event => handleModelStreamEvent(event, setRecognitionStatus, setRecognitionText, setRecognitionTextLength)))
-      if (!applied) scheduleRecognitionCameraRetry('没有识别出可用信息，请换一个角度重试。')
+      if (!applyRecognitionResult(await recognizePhoto(file))) scheduleRecognitionCameraRetry('没有识别出可用信息，请换一个角度重试。')
     } catch (error) {
       scheduleRecognitionCameraRetry((error as Error).message || '无法读取图片，请重试。')
     } finally {
       setRecognizing(false)
       if (photoInputRef.current) photoInputRef.current.value = ''
+    }
+  }
+  const recognizeOrderScreenshot = async (file: Blob) => {
+    if (screenshotRequest.current) return
+    const controller = new AbortController()
+    screenshotRequest.current = controller
+    setErrorNotice('')
+    startPhotoRecognition()
+    try {
+      const result = await recognizePhoto(file, controller.signal)
+      if (controller.signal.aborted) return
+      if (result.kind !== 'order' || !result.order_items.length) {
+        setErrorNotice('没有识别到订单商品。请返回并换一张能看清商品名称和数量的截图。')
+        return
+      }
+      applyRecognitionResult(result)
+      setOrderScreenshot(undefined)
+    } catch (error) {
+      if (!controller.signal.aborted) setErrorNotice((error as Error).message || '识别失败，请重试。')
+    } finally {
+      screenshotRequest.current = null
+      if (!controller.signal.aborted) setRecognizing(false)
+    }
+  }
+  const pickOrderScreenshot = async () => {
+    if (recognizing) return
+    setErrorNotice('')
+    setRecognizing(true)
+    setRecognitionStatus('正在选择截图…')
+    try {
+      const { data } = await pickNativeImage('photo')
+      setOrderScreenshot(await (await fetch(data)).blob())
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'IMAGE_PICK_CANCELLED') {
+        setErrorNotice('无法读取所选图片，请重新选择截图。')
+      }
+    } finally {
+      setRecognizing(false)
     }
   }
   const openPhotoPicker = () => {
@@ -674,9 +728,12 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
       : item))
   }
   const addSelectedOrderItems = async () => {
+    if (orderSaveInFlight.current) return
     const selected = selectedOrderItems
     if (!selected.length) { setNotice('请至少勾选一件已分类的商品。'); return }
     if (!slots.length) { setNotice('当前冰箱缺少可用存放位置，请先完成冰箱设置。'); return }
+    orderSaveInFlight.current = true
+    const addedItems = new Set<RecognitionOrderItem>()
     setAddingOrder(true); setNotice('')
     try {
       const result = await request<{ storage_slot_id: string | null }>(`${apiBasePath}/inventory/default-location`)
@@ -684,10 +741,21 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
       for (const item of selected) {
         const selectedSlotId = slots.some(slot => slot.id === item.storage_slot_id) ? item.storage_slot_id! : slotId
         const saved = await onSave({ id: undefined, subcategoryId: item.subcategory_id!, slotId: selectedSlotId, itemName: item.item_name, quantity: item.quantity, bestBefore: '', bestBeforeChanged: false, description: item.specification, productionDate: todayIso(), price: item.price ?? '', barcode: '', mergeSameName: true })
-        if (!saved) throw new Error('部分商品添加失败，请检查冰箱网络后重试。')
+        if (!saved) throw new Error('订单商品添加未完成，请检查网络后重试剩余商品。')
+        addedItems.add(item)
       }
-      setOrderItems([]); setOrderSelection({}); setOrderCategoryIndex(null); if (initialView === 'recognition') { flowHistoryRef.current = []; onBack(); return }; finishFlow('list'); setNotice(`已添加 ${selected.length} 件商品，可在物品列表中逐个编辑。`)
-    } catch (error) { setNotice((error as Error).message) } finally { setAddingOrder(false) }
+      setOrderItems([]); setOrderSelection({}); setOrderCategoryIndex(null); if (screenshotImport || initialView === 'recognition') { flowHistoryRef.current = []; onBack(); return }; finishFlow('list'); setNotice(`已添加 ${selected.length} 件商品，可在物品列表中逐个编辑。`)
+    } catch (error) {
+      if (addedItems.size) {
+        const remaining = orderItems.flatMap((item, index) => addedItems.has(item) ? [] : [{ item, selected: orderSelection[index] }])
+        setOrderItems(remaining.map(({ item }) => item))
+        setOrderSelection(Object.fromEntries(remaining.map(({ selected }, index) => [index, selected])))
+      }
+      setErrorNotice((error as Error).message)
+    } finally {
+      orderSaveInFlight.current = false
+      setAddingOrder(false)
+    }
   }
   const startEdit = (item: InventoryBatch) => { setDraft({ id: item.id, subcategoryId: item.subcategory_id, slotId: item.storage_slot_id, itemName: item.item_name, quantity: item.quantity, bestBefore: item.best_before ?? '', description: item.product_description ?? '', productionDate: item.production_date ?? '', price: item.price ?? '' }); setBestBeforeChanged(false); setQuantityInput(String(item.quantity)); setBarcode(item.barcode ?? ''); setNotice(''); navigateTo('edit') }
   const createGroup = async () => {
@@ -779,19 +847,22 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
     <button className="p5-delete" onClick={() => void onDelete(draft.id).then(deleted => { if (deleted) { if (initialView === 'edit') { flowHistoryRef.current = []; onBack(); return }; finishFlow(returnToList ? 'list' : 'add'); setNotice(returnToList ? '' : '物品已删除。') } })}>删除物品</button>
   </PageShell>
 
-  if (view === 'order') return <PageShell className="p5-flow p6-order" header={<PageHeader title="识别订单" onBack={() => { setOrderItems([]); setOrderSelection({}); setOrderCategoryIndex(null); setOrderLocationIndex(null); leaveRecognitionResult() }} />} bodyClassName="p5-scroll p6-order-scroll" footer={<footer className="bottom-action-bar"><button className="p6-add-selected-items" disabled={addingOrder || selectedOrderItems.length === 0} onClick={() => void addSelectedOrderItems()}>{addingOrder ? '添加中…' : `添加${selectedOrderItems.length ? `（${selectedOrderItems.length}）` : ''}`}</button></footer>}>
+  if (view === 'order-screenshot') return <OrderScreenshotReview image={orderScreenshot} refrigeratorName={refrigerator.name} pending={recognizing} status={recognitionStatus} text={recognitionText} textLength={recognitionTextLength} error={errorNotice} onDismissError={() => setErrorNotice('')} onBack={() => { screenshotRequest.current?.abort(); onBack() }} onPick={() => void pickOrderScreenshot()} onRecognize={file => void recognizeOrderScreenshot(file)} />
+
+  if (view === 'order') return <PageShell className="p5-flow p6-order" header={<PageHeader title="识别订单" onBack={() => { if (orderSaveInFlight.current) return; setOrderItems([]); setOrderSelection({}); setOrderCategoryIndex(null); setOrderLocationIndex(null); leaveRecognitionResult() }} />} bodyClassName="p5-scroll p6-order-scroll" footer={<footer className="bottom-action-bar"><button className="p6-add-selected-items" disabled={addingOrder || selectedOrderItems.length === 0} onClick={() => void addSelectedOrderItems()}>{addingOrder ? '添加中…' : `添加${selectedOrderItems.length ? `（${selectedOrderItems.length}）` : ''}`}</button></footer>}>
     <div className="p6-order-intro"><span aria-hidden="true">✦</span><p>已识别到订单商品，请逐项确认。未分类商品需先选择分类才能添加。</p></div>
     <OrderRecognitionList
       items={orderItems}
       selection={orderSelection}
       categories={categories}
-      onToggle={toggleOrderItem}
-      onChooseCategory={openOrderCategory}
+      onToggle={index => { if (!orderSaveInFlight.current) toggleOrderItem(index) }}
+      onChooseCategory={index => { if (!orderSaveInFlight.current) openOrderCategory(index) }}
       locations={orderLocations}
-      onChooseLocation={index => setOrderLocationIndex(index)}
+      onChooseLocation={index => { if (!orderSaveInFlight.current) setOrderLocationIndex(index) }}
     />
     {orderCatalogPanel}
     {orderLocationIndex !== null && <Dialog title="选择存放位置" onClose={() => setOrderLocationIndex(null)} closeLabel="关闭位置选择" className="p5-location-modal" dialogClassName="p5-location-dialog"><FridgePreviewFrame variant="location" className="p5-location-preview" layout={layout} activeSlotId={orderItems[orderLocationIndex]?.storage_slot_id} onSelectSlot={chooseOrderLocation} /><b className="p5-location-label">{orderLocations.find(location => location.id === orderItems[orderLocationIndex]?.storage_slot_id)?.label ?? '请选择一个分区'}</b><button className="p5-location-submit" type="button" disabled={!orderItems[orderLocationIndex]?.storage_slot_id} onClick={() => setOrderLocationIndex(null)}>确认位置</button></Dialog>}
+    {errorNotice && <NoticeDialog title="订单添加未完成" message={errorNotice} onClose={() => setErrorNotice('')} />}
     {notice && <p className="p5-inline-notice" role="status">{notice}</p>}
   </PageShell>
 
