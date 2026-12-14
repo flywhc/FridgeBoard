@@ -15,6 +15,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform, isNativePlatform: isNative },
   registerPlugin: () => nativePlugin,
 }))
+vi.mock('./runtime', () => ({ appRuntime: { apiOrigin: 'https://fridge.flycn.fyi' } }))
 
 import type { RecipeDay, Refrigerator } from './appTypes'
 import { clearAll, clearForFridge, publishFridges, publishWeek, refreshWidgets, advanceAccountGeneration } from './recipeWidgetBridge'
@@ -158,8 +159,16 @@ describe('recipeWidgetBridge', () => {
     expect(nativePlugin.advanceAccountGeneration).toHaveBeenCalledOnce()
   })
 
-  it('is a no-op outside Android', async () => {
+  it('publishes on iOS using the same snapshot contract', async () => {
     getPlatform.mockReturnValue('ios')
+    await publishFridges([fridge])
+    await publishWeek(fridge, '2026-09-07', [day(1, false)])
+    expect(nativePlugin.publishFridges).toHaveBeenCalledWith({ fridges: [{ id: 'fridge-1', name: fridge.name, accessRole: 'owner' }] })
+    expect(nativePlugin.publishWeek).toHaveBeenCalledWith(expect.objectContaining({ weekStart: '2026-09-07' }))
+  })
+
+  it('is a no-op on the web', async () => {
+    getPlatform.mockReturnValue('web')
     await publishFridges([fridge])
     await publishWeek(fridge, '2026-09-07', [day(1, false)])
     await refreshWidgets('fridge-1')

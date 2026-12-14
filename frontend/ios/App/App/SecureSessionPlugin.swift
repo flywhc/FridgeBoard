@@ -10,7 +10,8 @@ public class SecureSessionPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "refreshOwner", returnType: CAPPluginReturnPromise)
     ]
 
     private let service = "fyi.flycn.fridgeboard.ios.secure-session"
@@ -19,6 +20,20 @@ public class SecureSessionPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func get(_ call: CAPPluginCall) {
         guard let key = call.getString("key") else {
             return call.resolve(["value": NSNull()])
+        }
+        if isShared(key) {
+            do {
+                try withOwnerLock {
+                    if let stored = try WidgetKeychain.read(key) {
+                        call.resolve(["value": String(data: stored, encoding: .utf8) as Any])
+                    } else if let previous = read(key: key, service: service) ?? read(key: key, service: legacyService) {
+                        try WidgetKeychain.write(key, data: previous)
+                        erasePrivate(key)
+                        call.resolve(["value": String(data: previous, encoding: .utf8) as Any])
+                    } else { call.resolve(["value": NSNull()]) }
+                }
+            } catch { call.reject("secure storage read failed", "SECURE_STORAGE_READ_FAILED", error) }
+            return
         }
         guard let data = read(key: key, service: service) ?? read(key: key, service: legacyService) else {
             return call.resolve(["value": NSNull()])
@@ -33,6 +48,16 @@ public class SecureSessionPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let key = call.getString("key"), let value = call.getString("value") else {
             return call.reject("key and value are required")
         }
+        if isShared(key) {
+            do {
+                try withOwnerLock {
+                    try WidgetKeychain.write(key, data: Data(value.utf8))
+                    erasePrivate(key)
+                }
+                call.resolve()
+            } catch { call.reject("secure storage write failed", "SECURE_STORAGE_WRITE_FAILED", error) }
+            return
+        }
         guard let data = value.data(using: .utf8), write(key: key, data: data) else {
             return call.reject("secure storage write failed")
         }
@@ -43,12 +68,39 @@ public class SecureSessionPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let key = call.getString("key") else {
             return call.reject("key is required")
         }
-        SecItemDelete(baseQuery(key: key, service: service) as CFDictionary)
-        SecItemDelete(baseQuery(key: key, service: legacyService) as CFDictionary)
-        call.resolve()
+        do {
+            try withOwnerLock {
+                if isShared(key) { try WidgetKeychain.remove(key) }
+                erasePrivate(key)
+            }
+            call.resolve()
+        } catch { call.reject("secure storage remove failed", "SECURE_STORAGE_WRITE_FAILED", error) }
+    }
+
+    @objc func refreshOwner(_ call: CAPPluginCall) {
+        let rejected = call.getString("rejectedAccessToken")
+        Task {
+            do {
+                let token = try await WidgetHTTP.refreshOwner(rejectedToken: rejected)
+                call.resolve(["accessToken": token as Any])
+            } catch let error as WidgetHTTPError {
+                let code = ["mobile_session_revoked", "mobile_session_not_found"].contains(error.code ?? "")
+                    ? error.code : nil
+                call.resolve(["status": error.status, "serverCode": code as Any])
+            } catch { call.reject("owner refresh failed", "MOBILE_AUTH_UNAVAILABLE", error) }
+        }
     }
 
     @objc func reset(_ call: CAPPluginCall) {
+        do {
+            try withOwnerLock {
+                try WidgetKeychain.remove()
+                try WidgetStore.update { state in state = WidgetState(); return true }
+            }
+        } catch {
+            call.reject("secure storage reset failed", "SECURE_STORAGE_RESET_FAILED", error)
+            return
+        }
         let status = SecItemDelete([
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service
@@ -63,6 +115,19 @@ public class SecureSessionPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         call.resolve()
+    }
+
+    private func isShared(_ key: String) -> Bool { key == WidgetKeychain.owner || key == WidgetKeychain.devices }
+
+    private func withOwnerLock(_ operation: () throws -> Void) throws {
+        let descriptor = try WidgetStore.acquireNow("owner-session")
+        defer { close(descriptor) }
+        try operation()
+    }
+
+    private func erasePrivate(_ key: String) {
+        SecItemDelete(baseQuery(key: key, service: service) as CFDictionary)
+        SecItemDelete(baseQuery(key: key, service: legacyService) as CFDictionary)
     }
 
     private func baseQuery(key: String, service: String) -> [String: Any] {

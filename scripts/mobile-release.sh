@@ -25,7 +25,8 @@ Android 签名环境：
 
 iOS 签名环境：
   FRIDGEBOARD_IOS_TEAM_ID、FRIDGEBOARD_IOS_EXPORT_METHOD（默认 ad-hoc）
-  可选 FRIDGEBOARD_IOS_PROVISIONING_PROFILE_SPECIFIER、FRIDGEBOARD_IOS_CODE_SIGN_IDENTITY、
+  手动签名：FRIDGEBOARD_IOS_PROVISIONING_PROFILE_SPECIFIER、
+  FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_SPECIFIER、FRIDGEBOARD_IOS_CODE_SIGN_IDENTITY，
   FRIDGEBOARD_ALLOW_PROVISIONING_UPDATES=1
 
 flycn 发布环境：
@@ -207,6 +208,7 @@ build_ios() {
   local team_id="${FRIDGEBOARD_IOS_TEAM_ID:-TEAM_ID_REQUIRED_FOR_REAL_BUILD}"
   local export_method="${FRIDGEBOARD_IOS_EXPORT_METHOD:-ad-hoc}"
   local profile_specifier="${FRIDGEBOARD_IOS_PROVISIONING_PROFILE_SPECIFIER:-}"
+  local widget_profile="${FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_SPECIFIER:-}"
   local code_sign_identity="${FRIDGEBOARD_IOS_CODE_SIGN_IDENTITY:-}"
   local signing_style="automatic"
   if [[ "$DRY_RUN" -eq 0 && -z "${FRIDGEBOARD_IOS_TEAM_ID:-}" ]]; then
@@ -218,9 +220,13 @@ build_ios() {
       echo "FRIDGEBOARD_IOS_PROVISIONING_PROFILE_SPECIFIER 含有不支持的字符" >&2
       exit 1
     }
+    [[ "$widget_profile" =~ ^[A-Za-z0-9._\ -]+$ ]] || {
+      echo "手动签名需要 FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_SPECIFIER" >&2
+      exit 1
+    }
     signing_style="manual"
-  elif [[ -n "$code_sign_identity" ]]; then
-    echo "配置 FRIDGEBOARD_IOS_CODE_SIGN_IDENTITY 时必须同时配置 provisioning profile" >&2
+  elif [[ -n "$code_sign_identity" || -n "$widget_profile" ]]; then
+    echo "手动签名必须配置主 App 和小组件的 provisioning profile" >&2
     exit 1
   fi
   export FRIDGEBOARD_APP_VERSION="$VERSION"
@@ -229,7 +235,7 @@ build_ios() {
   local export_options="$OUT_DIR/ExportOptions.plist"
   local archive_args=(-project "$FRONTEND_DIR/ios/App/App.xcodeproj" -scheme App -configuration Release -sdk iphoneos -archivePath "$archive_dir/FridgeBoard.xcarchive" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" DEVELOPMENT_TEAM="$team_id")
   if [[ "$signing_style" == "manual" ]]; then
-    archive_args+=(CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="$profile_specifier")
+    archive_args+=(CODE_SIGN_STYLE=Manual FRIDGEBOARD_APP_PROFILE="$profile_specifier" FRIDGEBOARD_WIDGET_PROFILE="$widget_profile")
     [[ -n "$code_sign_identity" ]] && archive_args+=(CODE_SIGN_IDENTITY="$code_sign_identity")
   fi
   [[ "${FRIDGEBOARD_ALLOW_PROVISIONING_UPDATES:-0}" == "1" ]] && archive_args+=(-allowProvisioningUpdates)
@@ -250,6 +256,7 @@ EOF
     cat >>"$export_options" <<EOF
   <key>provisioningProfiles</key><dict>
     <key>fyi.flycn.fridgeboard.ios</key><string>${profile_specifier}</string>
+    <key>fyi.flycn.fridgeboard.ios.RecipeWidget</key><string>${widget_profile}</string>
   </dict>
 EOF
   fi

@@ -9,6 +9,7 @@ import {
   addMobileDeviceToken,
   readMobileAuthTransaction,
   readMobileSession,
+  refreshIosOwner,
   resetMobileSecureStorage,
   writeMobileSession,
 } from './secureSession'
@@ -343,6 +344,9 @@ export async function refreshMobileSession(rejectedAccessToken?: string): Promis
     if (recoverableIssue) clearMobileAuthIssue()
     if (rejectedAccessToken && rejectedAccessToken !== session.accessToken) return session.accessToken
     try {
+      if (Capacitor.getPlatform() === 'ios' && appRuntime.apiOrigin === 'https://fridge.flycn.fyi') {
+        return await refreshIosOwner(rejectedAccessToken ?? session.accessToken)
+      }
       const response = await apiRequest<MobileSessionResponse>('/api/auth/mobile/refresh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
