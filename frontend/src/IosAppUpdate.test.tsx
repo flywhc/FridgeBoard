@@ -93,6 +93,16 @@ describe('iOS 更新区域交互', () => {
     await act(async () => root.unmount())
   })
 
+  it('复查失败后移除先前显示的更新', async () => {
+    const { container, root } = await mount()
+    expect(findText(container, '下载并安装更新')).not.toBeNull()
+    mocks.installIosUpdate.mockRejectedValue(new Error('安装包暂时不可用'))
+    await act(async () => { invoke(findText(container, '下载并安装更新'), 'onClick') })
+    expect(container.textContent).toContain('安装包暂时不可用')
+    expect(findText(container, '下载并安装更新')).toBeNull()
+    await act(async () => root.unmount())
+  })
+
   it('检查中去重，卸载取消请求并清理恢复监听', async () => {
     mocks.checkForIosUpdate.mockImplementation(() => new Promise(() => undefined))
     const { container, root } = await mount()

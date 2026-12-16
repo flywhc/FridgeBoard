@@ -25,7 +25,17 @@ from typing import Annotated, Literal
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import httpx
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response, status
+from fastapi import (
+    Cookie,
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
@@ -773,18 +783,24 @@ def create_app(
     @application.get(
         "/api/mobile/ios/releases/latest",
         response_model=IosReleaseMetadata,
-        responses={204: {"description": "暂无已完成双渠道发布的 Ad Hoc IPA"}},
+        responses={204: {"description": "暂无匹配包或客户端不支持绑定安装包的地址"}},
     )
-    async def latest_ios_release() -> IosReleaseMetadata | Response:
+    async def latest_ios_release(
+        pinned_install: Annotated[bool, Query(examples=[True])] = False,
+    ) -> IosReleaseMetadata | Response:
         """读取已完成门户上传的最新 iOS Ad Hoc 版本。"""
+        headers = {"Cache-Control": "no-store"}
+        # 旧版 App 只会跳转通用门户，无法约束实际取到的安装包。
+        if not pinned_install:
+            return Response(status_code=204, headers=headers)
         try:
             release = await ios_update_service.latest_release()
         except IosUpdateServiceError as error:
             logger.exception("iOS 更新检查失败 method=GET path=/api/mobile/ios/releases/latest")
             raise HTTPException(status_code=503, detail=str(error)) from error
         if release is None:
-            return Response(status_code=204, headers={"Cache-Control": "no-store"})
-        return JSONResponse(content=release.model_dump(), headers={"Cache-Control": "no-store"})
+            return Response(status_code=204, headers=headers)
+        return JSONResponse(content=release.model_dump(), headers=headers)
 
     @application.get("/api/mobile/android/releases/latest", include_in_schema=False)
     async def latest_android_release() -> dict[str, object]:

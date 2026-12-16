@@ -8,7 +8,8 @@ import { checkForIosUpdate, installIosUpdate, IOS_INSTALL_URL, isIosUpdateAvaila
 const remote: IosRelease = {
   version: '0.2.11', build_number: 4, release: '261104173345', release_notes: '更新说明',
   artifact_filename: 'FridgeBoard-0.2.11-ios.ipa', file_size: 10000,
-  sha256: 'a'.repeat(64), install_url: IOS_INSTALL_URL,
+  sha256: 'a'.repeat(64),
+  install_url: `${IOS_INSTALL_URL}/install/0.2.11/4/${'a'.repeat(64)}`,
 }
 const local = { platform: 'ios' as const, versionName: '0.2.10', versionCode: 3 }
 
@@ -30,9 +31,10 @@ describe('iOS Ad Hoc 更新', () => {
   })
 
   it.each([
+    { install_url: undefined },
     { install_url: 'https://evil.example/apps/fridgeboard' },
-    { install_url: `${IOS_INSTALL_URL}?next=https://evil.example` },
-    { install_url: 'itms-services://malicious' },
+    { install_url: IOS_INSTALL_URL },
+    { install_url: `${IOS_INSTALL_URL}/install/0.2.11/3/${'a'.repeat(64)}` },
     { build_number: 0 }, { sha256: 'bad' }, { artifact_filename: 'other.ipa' },
     { version: '0.2.11-beta' }, { file_size: -1 },
   ])('拒绝异常契约 %o', patch => {
@@ -42,18 +44,29 @@ describe('iOS Ad Hoc 更新', () => {
   it('无凭据读取同域元数据，204 不作为失败', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
     expect(await checkForIosUpdate(fetcher)).toMatchObject({ remote: null, available: false })
-    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/api/mobile/ios/releases/latest'), expect.objectContaining({ credentials: 'omit', cache: 'no-store' }))
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.stringContaining('/api/mobile/ios/releases/latest?pinned_install=true'),
+      expect.objectContaining({ credentials: 'omit', cache: 'no-store' }),
+    )
   })
 
   it('安装前重新检查，再通过原生 HTTPS 桥打开门户', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json(remote))
     expect((await installIosUpdate(fetcher)).available).toBe(true)
-    expect(native.openExternalUrl).toHaveBeenCalledWith(IOS_INSTALL_URL)
+    expect(native.openExternalUrl).toHaveBeenCalledWith(remote.install_url)
   })
 
   it('当前版本或更高版本不打开安装页面', async () => {
-    native.getNativeAppInfo.mockResolvedValue({ ...local, versionName: '0.3.0' })
+    native.getNativeAppInfo.mockResolvedValue({
+      ...local, versionName: remote.version, versionCode: remote.build_number + 1,
+    })
     expect((await installIosUpdate(vi.fn().mockResolvedValue(Response.json(remote)))).available).toBe(false)
+    expect(native.openExternalUrl).not.toHaveBeenCalled()
+  })
+
+  it('点击时发布包已不可用则不打开安装页面', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    expect(await installIosUpdate(fetcher)).toMatchObject({ available: false, remote: null })
     expect(native.openExternalUrl).not.toHaveBeenCalled()
   })
 

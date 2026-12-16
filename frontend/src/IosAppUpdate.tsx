@@ -28,11 +28,12 @@ export function IosAppUpdate() {
       setResult(next)
       handedOff.current = install && next.available
       setMessage(handedOff.current
-        ? '已打开安装页面。请在 Safari 登录门户，选择 iOS 版本并确认安装；安装进度请查看主屏幕。'
+        ? '已打开安装页面。请在 Safari 点按“安装更新”并在系统弹窗中确认，安装进度可在主屏幕查看。'
         : next.available ? `发现新版本 v${next.remote?.version}` : '暂无可用的 Ad Hoc 更新。')
     } catch (failure) {
       if (!controller.signal.aborted) {
         const detail = failure instanceof Error ? failure.message : '检查更新失败，请确认网络后重试。'
+        setResult(null)
         setMessage('更新操作未完成，请重试。')
         setError(detail)
       }

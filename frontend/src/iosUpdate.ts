@@ -2,7 +2,7 @@ import { getNativeAppInfo, openExternalUrl, type NativeAppInfo } from './nativeB
 import { resolveApiUrl } from './runtime'
 
 export const IOS_INSTALL_URL = 'https://app.flycn.fyi/apps/fridgeboard'
-export const IOS_RELEASE_METADATA_PATH = '/api/mobile/ios/releases/latest'
+export const IOS_RELEASE_METADATA_PATH = '/api/mobile/ios/releases/latest?pinned_install=true'
 const LAST_CHECK_KEY = 'fridgeboard:ios-update:last-check'
 const COOLDOWN_MS = 6 * 60 * 60 * 1000
 
@@ -56,8 +56,8 @@ export function parseIosRelease(value: unknown): IosRelease {
     || typeof data.release_notes !== 'string'
     || data.artifact_filename !== `FridgeBoard-${data.version}-ios.ipa`
     || !Number.isSafeInteger(data.file_size) || Number(data.file_size) <= 0
-    || typeof data.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(data.sha256)
-    || data.install_url !== IOS_INSTALL_URL) {
+    || typeof data.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(data.sha256)
+    || data.install_url !== `${IOS_INSTALL_URL}/install/${data.version}/${data.build_number}/${data.sha256}`) {
     throw new Error('iOS 版本信息无效，请稍后重试。')
   }
   return data as IosRelease

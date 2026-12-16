@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from fridgeboard import main as main_module
 from fridgeboard.ios_update_service import (
+    FLYCN_IOS_INSTALLABLE_URL,
     IOS_INSTALL_URL,
     IosUpdateService,
     IosUpdateServiceError,
@@ -33,13 +34,9 @@ def release(version: str = "0.2.11", build: int = 4) -> dict:
     }
 
 
-def test_selects_latest_ios_despite_android_only_and_older_release_order() -> None:
-    """版本排序不依赖 Release 创建顺序或 Android 发布。"""
-    latest = release("0.2.12", 1)
-    assert parse_ios_releases([
-        {"tag_name": "v0.2.13", "assets": []}, release("0.2.11", 500), latest,
-    ]).version == "0.2.12"
-    assert parse_ios_releases([release(build=4), release(build=5)]).build_number == 5
+def portal_identity(version: str = "0.2.11", build: int = 4) -> dict:
+    """构造 Flycn 公开安装包身份。"""
+    return {"version": version, "build_number": build, "file_size": 10000, "sha256": "a" * 64}
 
 
 @pytest.mark.parametrize("field,value", [
@@ -49,7 +46,7 @@ def test_ignores_unpublished_or_prerelease(field: str, value: object) -> None:
     """内部测试版本不能触发正式用户升级。"""
     item = release()
     item[field] = value
-    assert parse_ios_releases([item]) is None
+    assert parse_ios_releases([item]) == ()
 
 
 @pytest.mark.parametrize("label", [None, "iOS development", "AdHoc build=0 release=261104173345"])
@@ -57,7 +54,7 @@ def test_ignores_unmarked_or_non_adhoc_artifacts(label: str | None) -> None:
     """历史未登记包和非 Ad Hoc 包不进入更新目录。"""
     item = release()
     item["assets"][0]["label"] = label
-    assert parse_ios_releases([item]) is None
+    assert parse_ios_releases([item]) == ()
 
 
 @pytest.mark.parametrize("field,value", [
@@ -74,37 +71,48 @@ def test_rejects_broken_marked_release(field: str, value: object) -> None:
 
 
 @pytest.mark.anyio
-async def test_caches_and_expires_including_no_release() -> None:
-    """缓存空结果，并在到期后重新读取上游。"""
-    calls = 0
+async def test_rechecks_portal_even_during_github_cache() -> None:
+    """只公开实际安装的版本，并在门户变更时立即停止报价。"""
+    github_calls = 0
+    portal = portal_identity()
     now = 100.0
 
     async def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal calls
-        calls += 1
-        return httpx.Response(200, json=[] if calls == 1 else [release()], request=request)
+        nonlocal github_calls
+        if str(request.url) == FLYCN_IOS_INSTALLABLE_URL:
+            return httpx.Response(200, json=portal) if portal else httpx.Response(204)
+        github_calls += 1
+        return httpx.Response(200, json=[release("0.2.12", 17), release()])
 
     def factory(**kwargs: object) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=httpx.MockTransport(handler), **kwargs)
 
     service = IosUpdateService(client_factory=factory, clock=lambda: now)
-    assert await service.latest_release() is None
-    assert await service.latest_release() is None
-    assert calls == 1
-    now += 301
     result = await service.latest_release()
     assert result.build_number == 4
-    assert result.install_url == IOS_INSTALL_URL
-    assert calls == 2
+    assert result.install_url == f"{IOS_INSTALL_URL}/install/0.2.11/4/{'a' * 64}"
+    for mismatch in ({"build_number": 3}, {"sha256": "b" * 64}, {"file_size": 10001}):
+        portal = {**portal_identity(), **mismatch}
+        assert await service.latest_release() is None
+    portal = {}
+    assert await service.latest_release() is None
+    assert github_calls == 1
+    portal = portal_identity("0.2.12", 17)
+    now += 301
+    assert (await service.latest_release()).version == "0.2.12"
+    assert github_calls == 2
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("failure", ["html", "truncated", "contract", "http", "timeout", "cancel"])
+@pytest.mark.parametrize("service", ["flycn", "github"])
 async def test_failures_record_context_and_stack_without_body_secrets(
-    failure: str, caplog: pytest.LogCaptureFixture,
+    failure: str, service: str, caplog: pytest.LogCaptureFixture,
 ) -> None:
     """不同失败阶段均保留异常链，同时不输出上游敏感正文。"""
     async def handler(request: httpx.Request) -> httpx.Response:
+        if service == "github" and str(request.url) == FLYCN_IOS_INSTALLABLE_URL:
+            return httpx.Response(200, json=portal_identity())
         if failure == "timeout":
             raise httpx.ReadTimeout("read timed out", request=request)
         if failure == "cancel":
@@ -129,7 +137,7 @@ async def test_failures_record_context_and_stack_without_body_secrets(
     record = next(record for record in caplog.records if "ios_update_failed" in record.message)
     assert record.exc_info is not None
     assert "method=GET" in record.message
-    assert "service=github" in record.message
+    assert f"service={service}" in record.message
     assert "parse_stage=" in record.message
     assert "elapsed_ms=" in record.message
     assert "content_type=" in record.message
@@ -145,17 +153,30 @@ def test_route_returns_metadata_or_204_and_allows_ios_origin(
     """元数据和空结果均保持同域缓存及原生壳 CORS 契约。"""
     class StubService:
         async def latest_release(self):
-            return None if empty else parse_ios_releases([release()])
+            return None if empty else parse_ios_releases([release()])[0]
 
     monkeypatch.setattr(main_module, "IosUpdateService", StubService)
     response = TestClient(main_module.create_app()).get(
-        "/api/mobile/ios/releases/latest", headers={"Origin": "capacitor://localhost"},
+        "/api/mobile/ios/releases/latest", params={"pinned_install": "true"},
+        headers={"Origin": "capacitor://localhost"},
     )
     assert response.status_code == (204 if empty else 200)
     assert response.headers["access-control-allow-origin"] == "capacitor://localhost"
     assert response.headers["cache-control"] == "no-store"
     if not empty:
         assert response.json()["build_number"] == 4
+
+
+def test_legacy_client_gets_no_update(monkeypatch: pytest.MonkeyPatch) -> None:
+    """只支持通用跳转的已发行 App 不再收到可能安装错误版本的升级提示。"""
+    class StubService:
+        async def latest_release(self):
+            pytest.fail("旧客户端不应查询更新产物")
+
+    monkeypatch.setattr(main_module, "IosUpdateService", StubService)
+    response = TestClient(main_module.create_app()).get("/api/mobile/ios/releases/latest")
+    assert response.status_code == 204
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_route_preserves_failure_chain(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -165,5 +186,7 @@ def test_route_preserves_failure_chain(monkeypatch: pytest.MonkeyPatch) -> None:
             raise IosUpdateServiceError("请稍后重试")
 
     monkeypatch.setattr(main_module, "IosUpdateService", StubService)
-    response = TestClient(main_module.create_app()).get("/api/mobile/ios/releases/latest")
+    response = TestClient(main_module.create_app()).get(
+        "/api/mobile/ios/releases/latest", params={"pinned_install": "true"},
+    )
     assert response.status_code == 503

@@ -186,6 +186,26 @@ jobs:
             --build-number "$FRIDGEBOARD_BUILD_NUMBER" \
             --notes-file "$RUNNER_TEMP/fridgeboard-release-notes.txt"
 
+      - name: Verify public Flycn Ad Hoc release
+        if: ${{ inputs.publish && inputs.ios_export_method == 'ad-hoc' }}
+        env:
+          IOS_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact="output/mobile-release/FridgeBoard-$APP_VERSION-ios.ipa"
+          digest="$(shasum -a 256 "$artifact" | awk '{print $1}')"
+          file_size="$(wc -c < "$artifact" | tr -d '[:space:]')"
+          curl --fail --silent --show-error --max-time 20 \
+            https://app.flycn.fyi/api/apps/fridgeboard/ios/installable |
+            jq -e --arg version "$APP_VERSION" --argjson build "$IOS_BUILD_NUMBER" \
+              --arg digest "$digest" --argjson size "$file_size" \
+              '.version == $version and .build_number == $build and
+               .sha256 == $digest and .file_size == $size'
+          curl --fail --silent --show-error --max-time 20 \
+            "https://app.flycn.fyi/apps/fridgeboard/install/$APP_VERSION/$IOS_BUILD_NUMBER/$digest" \
+            --output /dev/null
+
       - name: Publish IPA to GitHub Release
         if: ${{ inputs.publish }}
         env:

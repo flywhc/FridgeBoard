@@ -430,17 +430,17 @@ PWA 保留页面刷新流程；iOS 使用下述 Ad Hoc 更新流程，不使用 
 
 “我的 → 关于家常食橱”在 iOS 原生壳显示检查更新、可用版本/release、更新说明和下载按钮，复用现有关于页更新样式；PWA 保留刷新功能。无独立 iOS 更新设计图，延续现有页面壳、共享顶部栏与按钮令牌。
 
-客户端无凭据请求 FridgeBoard 同域 `GET /api/mobile/ios/releases/latest`。服务端读取 GitHub 最近 100 个公开 Release（缓存 5 分钟），跳过 draft、prerelease、只有 Android 的版本和未登记 AdHoc label 的 IPA；校验附件名、GitHub 下载地址、文件大小与 SHA-256，按三段产品版本、同版本构建号取最高版本。204 表示暂无已登记包，503 表示上游失败，不能把失败显示成已是最新版。接口不传递门户凭据或临时安装令牌。
+客户端无凭据请求 FridgeBoard 同域 `GET /api/mobile/ios/releases/latest?pinned_install=true`。服务端每次读取 Flycn 的 `/api/apps/fridgeboard/ios/installable`。这个接口和公开安装页共用筛选逻辑，只选描述文件有效、包内 Bundle ID、产品版本及构建号与发布记录一致的 Ad Hoc IPA。FridgeBoard 将这个包的版本、构建号、大小和 SHA-256 与 GitHub 公开 AdHoc 附件登记核对，仅缓存 GitHub 数据五分钟。204 表示没有匹配的可安装包或客户端尚未支持绑定安装包的地址，503 表示更新服务暂不可用。更新接口只返回公开元数据。
 
 客户端先比较产品版本，仅同版本再比较原生 `CFBundleVersion`，避免 Android 与 iOS 构建号混用或因较旧版本构建号较大而降级。进入页面的自动检查有独立的六小时本机冷却；手动检查和点击安装前的复查不受冷却限制，请求 15 秒超时、离开取消、执行中去重。错误使用共享通知弹窗。
 
-“下载并安装更新”会复查版本，然后通过已有 HTTPS 原生桥打开 Safari 的 `https://app.flycn.fyi/apps/fridgeboard`。Flycn 门户的免登录安装页选择已发布且描述文件有效的最新 FridgeBoard Ad Hoc IPA。用户点按“安装更新”后，iOS 通过短时链接获取 manifest 与 IPA，再弹出安装确认。App 返回前台后复查版本。设备必须已登记在新 IPA 的 Ad Hoc 描述文件中，且证书和描述文件有效。
+“下载并安装更新”会复查版本并打开 Flycn 免登录安装页 `/apps/fridgeboard/install/{version}/{build_number}/{sha256}`。页面仅对仍是当前可安装包的指定版本签发短时链接。用户点按“安装更新”后，iOS 通过短时链接获取 manifest 与 IPA；已替换的文件摘要会让已签发链接失效。App 返回前台后复查版本。设备必须已登记在新 IPA 的 Ad Hoc 描述文件中，且证书和描述文件有效。
 
-Flycn 门户部署该入口后，已有应用内更新按钮的 iOS 版本即可使用原来的地址。版本检查继续由 FridgeBoard 提供，短时安装链接由 Flycn 门户签发。
+旧版 iOS App 只支持打开通用门户，部署后服务器对旧版请求返回 204。待新版 App 在 Flycn 上架后，旧版用户需从门户手动覆盖安装一次，随后可继续使用应用内升级。
 
-启用步骤：先部署包含同域接口的后端，再通过 iOS workflow 发布包含本功能的 Ad Hoc IPA。尚无应用内更新入口的旧版可从同一门户地址安装；之后可在 App 内发现已登记的新版本（最多受服务器五分钟缓存影响）。现有历史无标签包不自动冒充可更新包，无需修改历史附件。常规 `publish-release.sh` 仍只发布服务器与 Android，iOS 需另行触发并传入同一 release；新增设备仍先更新 Profile。
+启用顺序为 Flycn 门户、FridgeBoard 后端、iOS App。iOS workflow 上传 Flycn 后，先用公开元数据核对版本、构建号、大小和 SHA-256，再登记 GitHub AdHoc 附件。尚无应用内更新入口的旧版可从门户通用下载页安装。新增设备仍先更新 Profile。
 
-人工验收：已登记 iPhone 在旧版/同版旧 build 上检查，核对说明和 release；在无门户会话的 Safari 中点按“安装更新”并确认系统安装，查看主屏幕下载并重新打开 App 核对版本；验证重复点击、取消系统安装、返回旧 App、断网、429/503、非授权设备、过期 Profile 及最新版本无下载按钮。
+人工验收：使用已登记 iPhone 验证覆盖安装，核对安装页、manifest、实际 IPA 与更新接口；验证 GitHub 有新版而 Flycn 只有旧包、同版本低构建号、公布后撤回或替换、重复点击、取消安装、断网、429/503、非授权设备及过期 Profile。
 
 ### P13.10 原生截图识别订单
 
