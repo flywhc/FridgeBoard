@@ -10,9 +10,13 @@
 
 ## 0.2.16 同版本重发与 Flycn 部署
 
-- 状态：进行中。
+- 状态：进行中，Flycn 与 FridgeBoard 服务端已部署，iOS 正式工作流排队。
 - 目标与范围：发布两仓库的 iOS 更新一致性修复，重发 FridgeBoard 0.2.16 服务端、Android 和 iOS 构建。每一步成功后再继续，失败时修正并重跑原发布流程。
 - 基线与验收：保留既有 `v0.2.16` 标签，使用新 release 和递增构建号。先验证 Flycn 公开安装接口，再验证 FridgeBoard 数据库备份、镜像、健康检查及双渠道签名包和公开更新元数据。
+- 发布准备：用户授权推送两仓库并更新签名 Secrets；FridgeBoard `881c569` 与 Flycn `615bd7b` 已推送。FridgeBoard 后端 286 项、前端 516 项、smoke、lint、构建、锁文件检查及 CI `50078116453` 通过；Flycn 全量 39 项、部署 workflow YAML 和 shell 语法通过，生产数据库 `quick_check` 为 `ok`。
+- Flycn：修正 SSH 主机密钥探测失败后，正式部署 `50077817566` 成功；容器和公网健康检查通过，镜像 `sha256:684558944c32d8d15b9c84e4c2c937d2df5456f9436f7bfa0676dfe453ac5b36`；公开安装 API 初始返回 `0.2.15 build 14`。
+- FridgeBoard：`deploy-image.sh` 生成 `261217143918`，生产镜像 `sha256:b46eca2e401e5ef2331eff78955a95af6c4aebbe6e955ad33afa7a51d5d1124c`；数据库备份 `/data/fridgeboard.db.backup-20261217-143957`，权限 600，1,871,872 字节。容器和公网健康检查通过；旧 iOS 调用返回 204，新客户端接口只返回 Flycn 当时实际可安装的 `0.2.15 build 14`。
+- 移动端：已更新含 App Group 的主 App 和小组件 Ad Hoc Profile Secrets。iOS `0.2.16 build 18` 正式工作流 `50079102455` 因 GitHub 托管 macOS ARM runner 15 分钟内未接单而取消，签名未开始。改用 GitHub 托管 `macos-26-intel`，使用原工作流重跑全部签名、上传及 OTA 门禁。
 
 # FridgeBoard 0.2.16 前后端及移动端发布（2026-12-15）
 

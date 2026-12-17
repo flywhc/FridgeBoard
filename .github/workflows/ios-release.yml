@@ -46,7 +46,7 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       APP_VERSION: ${{ inputs.version }}
