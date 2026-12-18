@@ -36,6 +36,12 @@ _thiings_catalog_cache: tuple[
 ] | None = None
 _thiings_catalog_refresh_lock = anyio.Lock()
 DEFAULT_THIINGS_CATALOG_CACHE_TTL_SECONDS = 24 * 60 * 60
+_THIINGS_CACHE_VERSION = 2
+_THIINGS_FILE_ID_PATTERN = r"[A-Za-z0-9_-]{16,80}"
+_THIINGS_LEGACY_IMAGE_URL = re.compile(
+    r"https://lftz25oez4aqbxpq\.public\.blob\.vercel-storage\.com"
+    rf"/image-({_THIINGS_FILE_ID_PATTERN})\.png"
+)
 _THIINGS_CACHE_ITEM_FIELDS = frozenset(
     {
         "id",
@@ -208,14 +214,18 @@ async def search_online_icons(
 
 def _thiings_item_url(item: dict[str, object], field: str = "download_url") -> str:
     """从目录 item 读取并校验 Thiings 图片地址。"""
+    file_id = item.get("file_id")
     for key in (field, "download_url", "image_url", "url", "src"):
         value = item.get(key)
         if isinstance(value, str):
-            return _validate_remote_url(value, "thiings")
-    file_id = item.get("file_id")
-    if isinstance(file_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{16,80}", file_id):
+            legacy_image = _THIINGS_LEGACY_IMAGE_URL.fullmatch(value)
+            if legacy_image is None:
+                return _validate_remote_url(value, "thiings")
+            file_id = legacy_image[1]
+            break
+    if isinstance(file_id, str) and re.fullmatch(_THIINGS_FILE_ID_PATTERN, file_id):
         return _validate_remote_url(
-            f"https://lftz25oez4aqbxpq.public.blob.vercel-storage.com/image-{file_id}.png",
+            f"https://thiings-assets.com/i/{file_id}/original.png",
             "thiings",
         )
     raise ValueError("Thiings 图标资源地址缺失")
@@ -258,6 +268,9 @@ async def _read_thiings_catalog_cache(
             for cached_item in [_cacheable_thiings_item(item)]
             if cached_item is not None
         ]
+        # 刷新旧目录以恢复曾因旧域名返回 404 而被移除的条目。
+        if payload.get("schema_version") != _THIINGS_CACHE_VERSION:
+            fetched_at = 0
         return float(fetched_at), items
     except (OSError, TypeError, ValueError, json.JSONDecodeError):
         logger.exception(
@@ -277,7 +290,7 @@ async def _write_thiings_catalog_cache(
     await path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = anyio.Path(f"{cache_path}.{os.getpid()}.{time.time_ns()}.tmp")
     payload = {
-        "schema_version": 1,
+        "schema_version": _THIINGS_CACHE_VERSION,
         "fetched_at": fetched_at,
         "items": items,
     }
@@ -313,7 +326,7 @@ def _parse_thiings_catalog(payload: object) -> tuple[list[dict[str, object]], in
             not isinstance(slug, str)
             or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,127}", slug)
             or not isinstance(file_id, str)
-            or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", file_id)
+            or not re.fullmatch(_THIINGS_FILE_ID_PATTERN, file_id)
             or not isinstance(name, str)
             or not isinstance(category_indices, list)
             or not isinstance(latest, (bool, int))
@@ -334,8 +347,6 @@ def _parse_thiings_catalog(payload: object) -> tuple[list[dict[str, object]], in
                 "file_id": file_id,
                 "name": name,
                 "tags": tags,
-                "preview_url": f"https://lftz25oez4aqbxpq.public.blob.vercel-storage.com/image-{file_id}.png",
-                "download_url": f"https://lftz25oez4aqbxpq.public.blob.vercel-storage.com/image-{file_id}.png",
             }
         )
     return items, len(raw_items)

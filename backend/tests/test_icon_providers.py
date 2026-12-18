@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import base64
 import json
+import time
+from io import BytesIO
 
 import anyio
 import fridgeboard.icon_provider_service as provider_service
 import fridgeboard.icon_service as icon_service
 import httpx
 import pytest
+from PIL import Image
 
 
 class FakeAsyncClient:
@@ -477,20 +480,22 @@ async def test_agnes_image_provider_logs_timeout_after_request_attempt(monkeypat
 
 @pytest.mark.anyio
 async def test_thiings_compressed_catalog_search_and_trusted_download(monkeypatch) -> None:
-    """真实压缩目录应按 slug 搜索，并从 fileId 构造可信 blob URL。"""
+    """真实压缩目录应按 slug 搜索，并可从新 CDN 下载 PNG。"""
     catalog_url = "https://www.thiings.co/api/catalog"
-    blob_url = "https://lftz25oez4aqbxpq.public.blob.vercel-storage.com/image-abcdefghijklmnop.png"
+    asset_url = "https://thiings-assets.com/i/abcdefghijklmnop/original.png"
     catalog = {
         "categories": ["food", "fruit"],
         "items": [["coconut", "abcdefghijklmnop", "Coconut", [0, 1], 0]],
     }
+    image = BytesIO()
+    Image.new("RGBA", (1, 1), (255, 0, 0, 128)).save(image, format="PNG")
     responses = {
         catalog_url: httpx.Response(200, json=catalog),
-        blob_url: httpx.Response(
-            200, content=b"not-an-image", headers={"content-type": "image/png"}
+        asset_url: httpx.Response(
+            200, content=image.getvalue(), headers={"content-type": "image/png"}
         ),
     }
-    monkeypatch.setattr(icon_service, "_thiings_catalog_cache", None)
+    monkeypatch.setattr(provider_service, "_thiings_catalog_cache", None)
     monkeypatch.setenv("FRIDGEBOARD_THIINGS_CATALOG_URL", catalog_url)
     monkeypatch.setattr(
         httpx,
@@ -499,9 +504,48 @@ async def test_thiings_compressed_catalog_search_and_trusted_download(monkeypatc
     )
     results = await icon_service.search_online_icons("thiings", "fruit")
     assert results[0]["id"] == "coconut"
-    assert results[0]["preview_url"] == blob_url
-    with pytest.raises(RuntimeError, match="在线图标下载失败"):
-        await icon_service.download_provider_item("thiings", "coconut")
+    assert results[0]["preview_url"] == asset_url
+    content, media_type, source_url = await icon_service.download_provider_item(
+        "thiings", "coconut"
+    )
+    assert media_type == "image/png"
+    assert source_url == asset_url
+    assert Image.open(BytesIO(content)).getpixel((0, 0)) == (255, 0, 0, 128)
+
+
+@pytest.mark.anyio
+async def test_thiings_refreshes_legacy_cache_and_recovers_removed_items(
+    monkeypatch, tmp_path
+) -> None:
+    """即使旧缓存未过期，也应恢复被误删的条目并能解析保留的历史地址。"""
+    catalog_url = "https://www.thiings.co/api/catalog"
+    cache_path = tmp_path / "thiings-catalog.json"
+    cache_path.write_text(json.dumps({
+        "schema_version": 1,
+        "fetched_at": time.time(),
+        "items": [{
+            "id": "legacy-fruit",
+            "download_url": (
+                "https://lftz25oez4aqbxpq.public.blob.vercel-storage.com/image-abcdefghijklmnop.png"
+            ),
+        }],
+    }))
+    responses = {
+        catalog_url: httpx.Response(200, json={
+            "categories": ["fruit"],
+            "items": [["coconut", "qrstuvwxyzabcdef", "Coconut", [0], 0]],
+        }),
+    }
+    monkeypatch.setattr(provider_service, "_thiings_catalog_cache", None)
+    monkeypatch.setenv("FRIDGEBOARD_THIINGS_CATALOG_URL", catalog_url)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **_kwargs: FakeAsyncClient(responses))
+
+    results = await icon_service.search_online_icons("thiings", "fruit", cache_path=cache_path)
+
+    assert {result["id"]: result["preview_url"] for result in results} == {
+        "legacy-fruit": "https://thiings-assets.com/i/abcdefghijklmnop/original.png",
+        "coconut": "https://thiings-assets.com/i/qrstuvwxyzabcdef/original.png",
+    }
 
 
 @pytest.mark.anyio
@@ -589,7 +633,7 @@ async def test_thiings_persistent_cache_merges_without_checking_assets(
 async def test_thiings_download_404_removes_cached_item(monkeypatch, tmp_path) -> None:
     """实际导入读取到 Thiings 404 时才删除对应缓存条目。"""
     catalog_url = "https://www.thiings.co/api/catalog"
-    blob_url = "https://lftz25oez4aqbxpq.public.blob.vercel-storage.com/image-abcdefghijklmnop.png"
+    asset_url = "https://thiings-assets.com/i/abcdefghijklmnop/original.png"
     cache_path = tmp_path / "thiings-catalog.json"
     responses = {
         catalog_url: httpx.Response(
@@ -599,7 +643,7 @@ async def test_thiings_download_404_removes_cached_item(monkeypatch, tmp_path) -
                 "items": [["coconut", "abcdefghijklmnop", "Coconut", [0], 0]],
             },
         ),
-        blob_url: httpx.Response(404, content=b"not found"),
+        asset_url: httpx.Response(404, content=b"not found"),
     }
 
     monkeypatch.setattr(provider_service, "_thiings_catalog_cache", None)

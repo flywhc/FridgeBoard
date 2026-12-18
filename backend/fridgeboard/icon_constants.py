@@ -7,6 +7,7 @@ ONLINE_HOSTS = {
     "icon-sets.iconify.design": "iconify",
     "www.thiings.co": "thiings",
     "thiings.co": "thiings",
+    "thiings-assets.com": "thiings",
     "lftz25oez4aqbxpq.public.blob.vercel-storage.com": "thiings",
 }
 MAX_ICON_BYTES = 10 * 1024 * 1024
