@@ -1,0 +1,31 @@
+.p7-scroll.order-shortcut-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 24px;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+  font-size: var(--font-body);
+  line-height: 1.55;
+}
+
+.order-shortcut-guide section {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.order-shortcut-guide :is(h2, p, ol) { margin: 0; }
+.order-shortcut-guide ol { padding-inline-start: 24px; }
+.order-shortcut-guide li + li { margin-top: 12px; }
+
+.order-shortcut-guide img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.order-shortcut-guide section > img { margin-top: 0; }

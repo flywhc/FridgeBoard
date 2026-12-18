@@ -1,5 +1,5 @@
 /** P5 物品录入、识别和按格位编辑工作区。 */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { getCameraConstraints, getCameraErrorMessage, getClosedCameraSessionState } from './camera'
 import type { BarcodeSuggestion, Category, CategoryMatchResult, Icon, InventoryBatch, Layout, ProductLookupResult, QrLookupResult, RecognitionField, RecognitionOrderItem, RecognitionResult, Refrigerator } from './appTypes'
 import { FridgePreviewFrame } from './FridgeLayout'
@@ -597,6 +597,22 @@ export function InventoryFlow({ layout, categories, icons, inventory, refrigerat
       if (!controller.signal.aborted) setRecognizing(false)
     }
   }
+  const recognizeImportedScreenshot = useEffectEvent((image: Blob) => {
+    void recognizeOrderScreenshot(image)
+  })
+  const automaticScreenshot = screenshotImport?.kind === 'image' && screenshotImport.autoRecognize
+    ? screenshotImport.image
+    : undefined
+  useEffect(() => {
+    if (!automaticScreenshot) return
+    let active = true
+    // 等页面挂载稳定后才上传，避免 Strict Mode 的首次挂载检查重复启动识别。
+    queueMicrotask(() => {
+      if (active) recognizeImportedScreenshot(automaticScreenshot)
+    })
+    return () => { active = false }
+  }, [automaticScreenshot])
+
   const pickOrderScreenshot = async () => {
     if (recognizing) return
     setErrorNotice('')

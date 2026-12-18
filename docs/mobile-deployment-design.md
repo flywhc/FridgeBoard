@@ -280,7 +280,7 @@ FRIDGEBOARD_ANDROID_KEYSTORE_PROPERTIES=/Users/jason/secure/fridgeboard-keystore
 Secrets 临时注入签名材料。密码不得记录在本工程文档、命令行参数、日志或 Git 中。更换开发机后，
 应将 keystore 放在新的受保护路径，并用 `keytool -list -v` 核对 alias 与 SHA-256 指纹。
 
-移动端产品版本的唯一来源是 `frontend/package.json` 的 `version`，当前为 `0.2.2`，格式固定为三段数字
+移动端产品版本的唯一来源是 `frontend/package.json` 的 `version`，格式固定为三段数字
 `MAJOR.MINOR.PATCH`。它会进入 PWA 关于页、Android `versionName`、iOS
 `CFBundleShortVersionString` 以及发布文件名和 tag。每次跨平台发布还使用同一 `yymmddhhMMss` 格式的
 release 标识，并注入 PWA、Android 和 iOS 包，关于页显示 `版本 + release`。正式构建脚本与 GitHub
@@ -328,6 +328,8 @@ Ad Hoc 只允许安装到 Apple Developer 账户中已登记的设备。发布�
 门户 FridgeBoard App 的 Bundle ID 必须配置为 `fyi.flycn.fridgeboard.ios`；普通上传的 IPA 清单默认使用该值，不能沿用历史 `com.jason.fridgeboard`。仅签名构建成功不代表 OTA 清单正确，安装前应核对清单、IPA 和 Profile 的标识一致。
 
 「今日食谱打卡」扩展随 App 打包，Bundle ID 为 `fyi.flycn.fridgeboard.ios.RecipeWidget`。主 App 和扩展的 Apple App ID 均须启用 `group.fyi.flycn.fridgeboard.ios`。手动签名需使用两份相同分发类型、Team ID 和设备范围的描述文件。重新生成主 App 描述文件并更新 `FRIDGEBOARD_IOS_PROVISIONING_PROFILE_BASE64`，扩展描述文件写入 `FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_BASE64`。本机手动构建分别通过 `FRIDGEBOARD_IOS_PROVISIONING_PROFILE_SPECIFIER` 和 `FRIDGEBOARD_IOS_WIDGET_PROVISIONING_PROFILE_SPECIFIER` 指定。iOS 17 以下可继续使用主 App。
+
+发布脚本在导出的 IPA 中检查扩展点、主 App 与扩展的版本和构建号，执行深度验签，并核对两份内嵌描述文件的到期时间、签名团队、应用标识、App Group 和调试权限。Ad Hoc 导出还要求双方的设备名单相同且非空，日志仅显示登记设备数。网页安装后的组件库验收须使用已登记且运行 iOS 17 或更新系统的 iPhone，核对已安装构建号，首次启动 App 后再进入系统的小组件库。
 
 新增内部设备时，通过 Apple API 登记并确认状态为 `ENABLED`（新登记可能短暂为 `PROCESSING`）；保留原设备集合生成新 Ad Hoc Profile、更新 GitHub Profile Secret，再以递增 build number 导出并重发 IPA。必须从最终 IPA 解码内嵌 Profile，核验所有目标 UDID 都存在。
 
@@ -444,9 +446,10 @@ PWA 保留页面刷新流程；iOS 使用下述 Ad Hoc 更新流程，不使用 
 
 ### P13.10 原生截图识别订单
 
+- 从原生 App 的「我的 → 应用偏好 → 快捷指令」打开分平台图文向导。iOS 说明新建指令、设置截图变量及轻点背面，Android 说明添加桌面快捷方式及从系统分享截图。向导图片随 App 打包，可离线查看。
 - **iOS 16 及以上**：在系统「快捷指令」新建指令，先加入「截屏」，再加入家常食橱的「识别订单截图」，并把上一动作的截图设为输入。可以在系统「设置 → 辅助功能 → 触控 → 轻点背面」绑定该指令，然后在购物 App 的订单详情页触发。
 - **Android**：先使用系统截屏，在截图预览的分享面板选择「家常食橱」。也可以长按桌面中的 App 图标，点「识别订单截图」后从系统相册选图。桌面入口依赖启动器对静态快捷方式的支持。
-- App 使用当前已就绪的冰箱。未登录时留在登录入口以继续操作，图片在本次 App 进程内暂存。截图确认页显示目标冰箱和预览，用户点「识别截图」后才通过现有 SSE 上传并识别。订单商品仍需逐项确认，再点击「添加」。
+- App 使用当前已就绪且可编辑的冰箱。未登录时留在登录入口以继续操作，图片在本次 App 进程内暂存。iOS 指令打开 App 并自动通过现有 SSE 上传识别；Android 确认截图和目标冰箱后点击「识别截图」。两端识别失败均可手动重试，识别成功后由用户核对商品并点击「添加」。
 - iOS App Intent 和 Android 分享均只向原生桥交接一张图片。Android 仅接收具有本次读取授权的 `content` URI。图片有体积上限，暂存在内存，退出流程后释放。两端在截图流程中无需请求相机或全量相册权限。
 - 真机验收应覆盖首次安装后动作可发现、购物 App 前台截图、冷启动和热启动、登录后继续、长截图识别、无订单结果、返回取消，以及部分商品添加失败后的重试。
 

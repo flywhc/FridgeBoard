@@ -273,7 +273,9 @@ EOF
   [[ -n "$source" ]] || { echo "未找到 iOS IPA：$export_dir" >&2; exit 1; }
   IOS_ARTIFACT="$OUT_DIR/FridgeBoard-$VERSION-ios.ipa"
   cp "$source" "$IOS_ARTIFACT"
-  node "$ROOT_DIR/scripts/verify-mobile-artifact.mjs" --platform ios --path "$IOS_ARTIFACT" --package fyi.flycn.fridgeboard.ios --version "$VERSION" --build-number "$BUILD_NUMBER"
+  node "$ROOT_DIR/scripts/verify-mobile-artifact.mjs" --platform ios --path "$IOS_ARTIFACT" \
+    --package fyi.flycn.fridgeboard.ios --version "$VERSION" --build-number "$BUILD_NUMBER" \
+    --ios-export-method "$export_method"
 }
 
 publish_artifact() {

@@ -53,6 +53,7 @@ describe('nativeBridge 监听生命周期', () => {
     await vi.waitFor(() => expect(received).toHaveBeenCalledOnce())
     expect(received.mock.calls[0][0].image.type).toBe('image/png')
     expect(await received.mock.calls[0][0].image.text()).toBe('test')
+    expect(received.mock.calls[0][0].autoRecognize).toBeUndefined()
     emit?.()
     await vi.waitFor(() => expect(received).toHaveBeenLastCalledWith({ kind: 'picker' }))
     cleanup()
@@ -66,6 +67,20 @@ describe('nativeBridge 监听生命周期', () => {
     const received = vi.fn()
     const cleanup = subscribeOrderScreenshot(received)
     await vi.waitFor(() => expect(received).toHaveBeenCalledExactlyOnceWith({ kind: 'picker' }))
+    cleanup()
+  })
+
+  it('保留冷启动 App Intent 截图的自动识别标记', async () => {
+    const { subscribeOrderScreenshot } = await import('./nativeBridge')
+    nativePlugin.addListener.mockResolvedValue({ remove: vi.fn(async () => undefined) })
+    nativePlugin.takeOrderScreenshot.mockResolvedValueOnce({
+      kind: 'image', data: 'data:image/png;base64,dGVzdA==', mediaType: 'image/png', autoRecognize: true,
+    })
+    const received = vi.fn()
+    const cleanup = subscribeOrderScreenshot(received)
+    await vi.waitFor(() => expect(received).toHaveBeenCalledExactlyOnceWith({
+      kind: 'image', image: expect.any(Blob), autoRecognize: true,
+    }))
     cleanup()
   })
 

@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @available(iOS 16.0, *)
 struct OrderScreenshotIntent: AppIntent {
     static let title: LocalizedStringResource = "识别订单截图"
-    static let description = IntentDescription("将快捷指令中的截图交给家常食橱识别。")
+    static let description = IntentDescription("打开家常食橱并自动上传截图识别订单商品。")
     static let openAppWhenRun = true
 
     @Parameter(title: "截图", supportedTypeIdentifiers: ["public.image"])

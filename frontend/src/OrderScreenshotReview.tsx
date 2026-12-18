@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { RecognitionProgress } from './inventoryRecognitionComponents'
 import { NoticeDialog, PageHeader, PageShell } from './sharedUi'
 
-/** 在把外部图片交给服务器前，让用户确认具体截图。 */
+/** 显示截图确认、识别进度及失败后的重试入口。 */
 export function OrderScreenshotReview({ image, refrigeratorName, pending, status, text, textLength, error, onDismissError, onBack, onPick, onRecognize }: {
   image?: Blob
   refrigeratorName: string

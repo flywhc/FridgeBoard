@@ -62,3 +62,12 @@ export function isAndroidRuntime(): boolean {
 export function isIosRuntime(): boolean {
   return appRuntime.kind === 'capacitor' && Capacitor.getPlatform() === 'ios'
 }
+
+export type OrderShortcutPlatform = 'ios' | 'android'
+
+/** 订单截图系统入口由 iOS 和 Android 原生壳提供。 */
+export function getOrderShortcutPlatform(): OrderShortcutPlatform | null {
+  if (isIosRuntime()) return 'ios'
+  if (isAndroidRuntime()) return 'android'
+  return null
+}

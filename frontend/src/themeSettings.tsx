@@ -1,5 +1,6 @@
 import { PageHeader, PageShell } from './sharedUi'
 import { THEME_REGISTRY, type ThemeKey } from './theme'
+import { getOrderShortcutPlatform } from './runtime'
 
 function ThemeMiniPreview({ theme }: { theme: ThemeKey }) {
   return <div className="p7-theme-preview" data-theme-preview={theme} aria-hidden="true">
@@ -12,7 +13,13 @@ function ThemeMiniPreview({ theme }: { theme: ThemeKey }) {
   </div>
 }
 
-export function ThemePreferencesPage({ theme, onBack, onOpenThemeSettings, onNotificationSettings }: { theme: ThemeKey; onBack: () => void; onOpenThemeSettings: () => void; onNotificationSettings: () => void }) {
+export function ThemePreferencesPage({ theme, onBack, onOpenThemeSettings, onNotificationSettings, onOpenShortcutGuide }: {
+  theme: ThemeKey
+  onBack: () => void
+  onOpenThemeSettings: () => void
+  onNotificationSettings: () => void
+  onOpenShortcutGuide: () => void
+}) {
   return <PageShell className="p7-shell p7-preferences-shell" header={<PageHeader title="应用偏好" onBack={onBack} />} bodyClassName="p7-scroll p7-settings p7-preferences">
     <section>
       <button type="button" className="p7-link-row" onClick={onOpenThemeSettings}>
@@ -23,6 +30,10 @@ export function ThemePreferencesPage({ theme, onBack, onOpenThemeSettings, onNot
         <span><b>通知与权限</b><small>本机提醒时间和系统通知权限</small></span>
         <b aria-hidden="true">›</b>
       </button>
+      {getOrderShortcutPlatform() && <button type="button" className="p7-link-row" onClick={onOpenShortcutGuide}>
+        <span><b>快捷指令</b><small>用订单截图快速录入食材</small></span>
+        <b aria-hidden="true">›</b>
+      </button>}
     </section>
   </PageShell>
 }

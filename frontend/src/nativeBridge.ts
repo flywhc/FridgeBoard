@@ -7,8 +7,8 @@ export type NativeAppInfo = { platform: 'android' | 'ios' | 'web'; versionName: 
 export type ApkUpdateEvent = { state: 'download-failed' | 'installing' | 'install-failed' | 'installed'; message?: string; code?: string }
 export type NativeSystemBarOptions = { color: string; style: 'LIGHT' | 'DARK' }
 
-type NativeOrderScreenshot = { kind: 'picker' | 'error' } | { kind: 'image'; data: string; mediaType: string }
-export type OrderScreenshotImport = { kind: 'picker' | 'error' } | { kind: 'image'; image: Blob }
+type NativeOrderScreenshot = { kind: 'picker' | 'error' } | { kind: 'image'; data: string; mediaType: string; autoRecognize?: boolean }
+export type OrderScreenshotImport = { kind: 'picker' | 'error' } | { kind: 'image'; image: Blob; autoRecognize?: boolean }
 
 type NativeCapabilitiesPlugin = {
   takeOrderScreenshot: () => Promise<NativeOrderScreenshot | Record<string, never> | undefined>
@@ -67,8 +67,12 @@ export function subscribeOrderScreenshot(listener: (item: OrderScreenshotImport)
         try {
           const payload = await NativeCapabilities.takeOrderScreenshot()
           if (!active || !payload?.kind) continue
-          if (payload.kind === 'image') listener({ kind: 'image', image: nativeOrderImage(payload.data, payload.mediaType) })
-          else listener({ kind: payload.kind })
+          if (payload.kind === 'image') {
+            const image = nativeOrderImage(payload.data, payload.mediaType)
+            listener({ kind: 'image', image, ...(payload.autoRecognize === true && { autoRecognize: true }) })
+          } else {
+            listener({ kind: payload.kind })
+          }
         } catch {
           if (active) listener({ kind: 'error' })
         }

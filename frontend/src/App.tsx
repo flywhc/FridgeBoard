@@ -21,7 +21,7 @@ import { AppHeader, CategoryIcon, ConfirmDialog, HeaderTitle, InstallationGuide,
 import { usePageStack, usePageStackActive } from './pageStack'
 import { clearPairingParametersFromAddressBar, readPairingIntent, type PairingIntent, type PairingQr } from './pairingFlow'
 import { APP_DEEP_LINK_EVENT, takePendingPairing, takePendingRecipeWidgetNavigation, type RecipeWidgetNavigation } from './deepLink'
-import { appRuntime, isAndroidRuntime, isIosRuntime, resolveApiUrl } from './runtime'
+import { appRuntime, getOrderShortcutPlatform, isAndroidRuntime, isIosRuntime, resolveApiUrl } from './runtime'
 import { clearRuntimeAssetCache } from './runtimeAssetCache'
 import { addMobileDeviceToken, beginMobileLogin, getMobileAuthIssue, isMobileAuthProcessing, logoutMobileSession, MOBILE_AUTH_CLEARED_EVENT, MOBILE_AUTH_COMPLETED_EVENT, MOBILE_AUTH_PROGRESS_EVENT, takeMobileAuthError } from './mobileAuth'
 import { setActiveMobileDeviceRefrigerator } from './secureSession'
@@ -34,6 +34,7 @@ import { getFridgeSwipeTransitionClass, PAGE_TRANSITION_DURATION_MS, type Fridge
 import { getCircularSwipeIndex, type HorizontalSwipeDirection } from './swipeGesture'
 import { applyRefrigeratorOrder, getRefrigeratorDropPosition, reorderRefrigeratorIds, type RefrigeratorDropPosition } from './fridgeOrdering'
 import { ThemePreferencesPage, ThemeSettingsPage } from './themeSettings'
+import { OrderShortcutGuide } from './OrderShortcutGuide'
 import { setTheme, THEME_REGISTRY, useTheme, type ThemeKey } from './theme'
 import { useHorizontalSwipeHandlers } from './horizontalSwipe'
 import { checkForAndroidUpdate, formatReleaseNotes, installAndroidUpdate, markAndroidUpdateCheck, openInstallSettings, shouldAutoCheckAndroidUpdate, type AndroidUpdateCheck } from './appUpdate'
@@ -88,7 +89,7 @@ type AuthenticationStatusResponse = { authenticated: boolean; account: string | 
 type DisplayBindingState = 'idle' | 'pending' | 'timeout'
 type DisplayBindingStatus = { refrigeratorId: string; state: Exclude<DisplayBindingState, 'idle'>; deadline: number; previousDisplayDeviceId?: string }
 type AndroidUpdateState = 'idle' | 'checking' | 'available' | 'current' | 'downloading' | 'install-permission' | 'error'
-type P7View = 'home' | 'switcher' | 'deleted' | 'settings' | 'device-binding' | 'name-layout' | 'layout-editor' | 'notification-inbox' | 'notifications' | 'expiry' | 'inventory' | 'search' | 'recipes' | 'shopping' | 'me' | 'preferences' | 'theme-settings' | 'about'
+type P7View = 'home' | 'switcher' | 'deleted' | 'settings' | 'device-binding' | 'name-layout' | 'layout-editor' | 'notification-inbox' | 'notifications' | 'expiry' | 'inventory' | 'search' | 'recipes' | 'shopping' | 'me' | 'preferences' | 'theme-settings' | 'shortcut-guide' | 'about'
 type SetupStep = 'none' | 'setup' | 'editor'
 
 function PageLoadFallback() {
@@ -1729,7 +1730,11 @@ export function App() {
 
   const renderP7Page = (view: P7View, screenshotImport?: OrderScreenshotImport) => {
     if (view === 'me') return <MeHome account={ownerAccount} theme={theme} notificationCount={visibleNotifications.length} onNotifications={() => { if (layout) pushP7('notification-inbox'); else setMessage('请先选择一台冰箱。') }} onAbout={() => pushP7('about')} onPreferences={() => pushP7('preferences')} onHome={() => replaceP7(layout ? 'home' : 'switcher')} onRecipes={() => replaceP7(layout ? 'recipes' : 'switcher')} onShopping={() => replaceP7(layout ? 'shopping' : 'switcher')} onSwitchAccount={() => void switchOwnerAccount()} />
-    if (view === 'preferences') return <ThemePreferencesPage theme={theme} onBack={() => popP7()} onOpenThemeSettings={() => pushP7('theme-settings')} onNotificationSettings={() => { if (layout) pushP7('notifications'); else setMessage('请先选择一台冰箱。') }} />
+    if (view === 'preferences') return <ThemePreferencesPage theme={theme} onBack={() => popP7()} onOpenThemeSettings={() => pushP7('theme-settings')} onNotificationSettings={() => { if (layout) pushP7('notifications'); else setMessage('请先选择一台冰箱。') }} onOpenShortcutGuide={() => pushP7('shortcut-guide')} />
+    if (view === 'shortcut-guide') {
+      const platform = getOrderShortcutPlatform()
+      return platform && <OrderShortcutGuide platform={platform} onBack={() => popP7()} />
+    }
     if (view === 'theme-settings') return <ThemeSettingsPage theme={theme} onBack={() => popP7()} onSelect={selectedTheme => { setTheme(selectedTheme); popP7() }} />
     if (view === 'about') return <AboutHelp onBack={() => popP7()} />
     if (!layout && fridges.length && view === 'home') return <PageShell className="p7-shell" header={<AppHeader title={<HeaderTitle title={selectStartupRefrigerator(fridges, window.localStorage.getItem(LAST_REFRIGERATOR_STORAGE_KEY))?.name ?? fridges[0].name} refreshState="loading" />} />} bodyClassName="owner-start-content"><p>正在读取首页数据…</p></PageShell>

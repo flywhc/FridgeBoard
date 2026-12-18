@@ -1,4 +1,4 @@
-import { act, createElement } from 'react'
+import { act, createElement, StrictMode } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findNode, findText, installDom, invoke, TestElement, type TestDocument } from './testSupport/dom'
 
@@ -34,13 +34,13 @@ afterEach(async () => {
   await act(async () => root?.unmount())
 })
 
-async function mountImport() {
+async function mountImport(autoRecognize = false) {
   const container = documentRef.createElement('div')
   const onSave = vi.fn(async () => true)
   const onBack = vi.fn()
   const image = new Blob(['screenshot'], { type: 'image/png' })
   root = createRoot(container as unknown as Element)
-  await act(async () => root.render(createElement(InventoryFlow, {
+  await act(async () => root.render(createElement(StrictMode, null, createElement(InventoryFlow, {
     layout: { refrigerator_id: 'fridge-1', template_key: 'test', revision: 1, zones: [{
       key: 'cold', label: '冷藏室', temperature_mode: 'cold', is_door: false,
       geometry: { x: 0, y: 0, width: 100, height: 100, layout_kind: 'vertical' },
@@ -49,13 +49,38 @@ async function mountImport() {
     categories: [{ id: 'milk', parent_id: 'dairy', name: '牛奶', icon_key: null, is_custom: false }],
     icons: [], inventory: [], saving: false,
     refrigerator: { id: 'fridge-1', name: '家里的冰箱', revision: 1, setup_status: 'ready', display_device_status: 'unbound', access_role: 'owner' },
-    screenshotImport: { kind: 'image', image },
+    screenshotImport: { kind: 'image', image, autoRecognize },
     onBack, onSave, onSelectFridge: vi.fn(), onDelete: vi.fn(), onCreateCategory: vi.fn(), onCatalogChanged: vi.fn(),
-  })))
+  }))))
   return { container, onSave, onBack, image }
 }
 
 describe('系统截图识别订单', () => {
+  it('iOS 快捷指令自动上传并仅识别一次，结果仍需确认入库', async () => {
+    mocks.streamRequest.mockResolvedValue({ kind: 'order', fields: {}, order_items: [
+      { item_name: '鲜牛奶', quantity: 2, subcategory_id: 'milk', specification: '' },
+    ] })
+    const { container, onSave, image } = await mountImport(true)
+    expect(mocks.prepareRecognitionPhoto).toHaveBeenCalledExactlyOnceWith(image)
+    expect(mocks.streamRequest).toHaveBeenCalledTimes(1)
+    expect(container.textContent).toContain('鲜牛奶')
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('自动识别失败后由用户重试', async () => {
+    mocks.streamRequest.mockRejectedValueOnce(new Error('网络连接失败'))
+    mocks.streamRequest.mockResolvedValueOnce({ kind: 'order', fields: {}, order_items: [
+      { item_name: '鲜牛奶', quantity: 2, subcategory_id: 'milk', specification: '' },
+    ] })
+    const { container } = await mountImport(true)
+    expect(container.textContent).toContain('网络连接失败')
+    expect(mocks.streamRequest).toHaveBeenCalledTimes(1)
+    await act(async () => invoke(findText(container, '知道了'), 'onClick'))
+    await act(async () => invoke(findText(container, '识别截图'), 'onClick'))
+    expect(mocks.streamRequest).toHaveBeenCalledTimes(2)
+    expect(container.textContent).toContain('鲜牛奶')
+  })
+
   it('确认截图后才请求识别，逐项确认后才加入冰箱', async () => {
     mocks.streamRequest.mockResolvedValue({ kind: 'order', fields: {}, order_items: [{ item_name: '鲜牛奶', quantity: 2, subcategory_id: 'milk', specification: '1L' }] })
     const { container, onSave, image } = await mountImport()

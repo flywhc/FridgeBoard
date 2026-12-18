@@ -3,13 +3,55 @@
 import hashlib
 import json
 import os
+import plistlib
 import subprocess
+import sys
 from pathlib import Path
 from shutil import which
+from zipfile import ZipFile
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="IPA 校验需要 macOS plutil")
+@pytest.mark.parametrize(
+    "extension_point",
+    [None, "com.apple.share-services"],
+    ids=["missing-widget", "wrong-extension-point"],
+)
+def test_ipa_requires_widgetkit_extension(tmp_path: Path, extension_point: str | None) -> None:
+    """即使主 App 的版本正确，也要阻止缺失或错误扩展的 IPA。"""
+    package = "fyi.flycn.fridgeboard.ios"
+    app_info = {
+        "CFBundleIdentifier": package,
+        "CFBundleShortVersionString": "0.2.17",
+        "CFBundleVersion": "19",
+    }
+    ipa = tmp_path / "App.ipa"
+    with ZipFile(ipa, "w") as archive:
+        archive.writestr("Payload/App.app/Info.plist", plistlib.dumps(app_info))
+        if extension_point:
+            widget_info = {
+                **app_info,
+                "CFBundleIdentifier": f"{package}.RecipeWidget",
+                "NSExtension": {"NSExtensionPointIdentifier": extension_point},
+            }
+            archive.writestr(
+                "Payload/App.app/PlugIns/RecipeWidget.appex/Info.plist",
+                plistlib.dumps(widget_info),
+            )
+    result = subprocess.run(
+        [
+            "node", str(ROOT / "scripts/verify-mobile-artifact.mjs"), "--platform", "ios",
+            "--path", str(ipa), "--package", package, "--version", "0.2.17",
+            "--build-number", "19", "--ios-export-method", "ad-hoc",
+        ],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 1
+    assert ("不是 WidgetKit" if extension_point else "RecipeWidget.appex") in result.stderr
 
 
 @pytest.mark.parametrize("build,status,expected", [(17, 0, 0), (14, 0, 1), (17, 22, 22)])

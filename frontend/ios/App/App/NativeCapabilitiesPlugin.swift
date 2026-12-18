@@ -40,6 +40,7 @@ public class NativeCapabilitiesPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRec
             Self.pendingOrderScreenshot = nil
             call.resolve([
                 "kind": "image",
+                "autoRecognize": true,
                 "data": "data:\(screenshot.mediaType);base64,\(screenshot.data.base64EncodedString())",
                 "mediaType": screenshot.mediaType,
             ])
