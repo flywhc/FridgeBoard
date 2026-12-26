@@ -6,7 +6,8 @@ struct WidgetHTTPError: Error {
 }
 
 enum WidgetHTTP {
-    static let origin = "https://fridge.flycn.fyi"
+    static let origin = Bundle.main.object(forInfoDictionaryKey: "FridgeBoardAPIOrigin") as? String
+        ?? "https://fridge.flycn.fyi"
     private struct ErrorResponse: Decodable {
         struct Detail: Decodable { let code: String? }
         let detail: Detail?
@@ -66,7 +67,7 @@ enum WidgetHTTP {
             let failure = error as NSError
             let operation = path.contains("/auth/") ? "mobile/refresh" : path.hasSuffix("/undo") ? "recipes/undo"
                 : path.hasSuffix("/complete") ? "recipes/complete" : "recipes?week_start"
-            WidgetStore.logger.error("食谱 API \(method, privacy: .public) fridge.flycn.fyi/\(operation, privacy: .public) 状态 \(status) 阶段 \(stage, privacy: .public) 类型 \(contentType, privacy: .public) 长度 \(length) 耗时 \(Date.now.timeIntervalSince(start))s 错误 \(failure.domain, privacy: .public)/\(failure.code)")
+            WidgetStore.logger.error("食谱 API \(method, privacy: .public) \(origin, privacy: .public)/\(operation, privacy: .public) 状态 \(status) 阶段 \(stage, privacy: .public) 类型 \(contentType, privacy: .public) 长度 \(length) 耗时 \(Date.now.timeIntervalSince(start))s 错误 \(failure.domain, privacy: .public)/\(failure.code)")
             throw error
         }
     }

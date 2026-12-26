@@ -1,0 +1,27 @@
+# 阿里云迁移与验收
+
+正式站点为 `https://f.myfridge.cn`，统一登录为 `https://auth.myfridge.cn`，iOS Ad Hoc 门户为 `https://app.myfridge.cn`。北京 ECS 使用 Nginx 将流量转发到仅监听回环的单副本容器。FastAPI 和 PWA 同域，SQLite 和持久图标目录放在同一个数据卷。
+
+## 验收环境
+
+- 使用单独的 Compose 项目、容器名、数据卷、Docker 网络和回环端口，防止与现有门户及正式服务共享数据。Compose 配置由 `compose.yaml` 和 `compose.myfridge.yaml` 组合，指定 `FRIDGEBOARD_IMAGE` 为不可变镜像摘要。使用 `docker compose pull` 和 `docker compose up -d --no-build --wait` 启动。
+- Casdoor 验收应用 `fridgeboard-rehearsal` 只登记 `https://localhost:18443/api/auth/callback`，通过本地 TLS 入口或测试客户端回跳。正式应用注册后登记 `https://f.myfridge.cn/api/auth/callback`。正式 Nginx 日志使用 `$uri` 记录认证路径，避免把授权码和 state 写入访问日志。
+- 从 Agnes 中国站控制台创建 `default` API Key，写进项目根目录已忽略的 `.env.myfridge` 的 `FRIDGEBOARD_AGNES_API_TOKEN`。验收运行配置将该 Key 和 Casdoor 密钥只传给后端。聊天和视觉使用 `agnes-3.0-flash`，图片使用 `agnes-image-2.5-flash`。验收时检查账户当前计费和 RPM，使用合成物品图、合成订单、分类文本、二维码文本和一个图标生成请求。
+
+## 数据及账号
+
+1. 使用 `python scripts/snapshot-myfridge.py dump /data` 从正在运行的源站容器导出 SQLite 一致性备份和持久图标。输出为 gzip tar 字节流，直接经 SSH 写入接收端权限为 0700 的目录。历史备份与轮换日志留在源站。
+2. 在隔离目录展开私密归档，再执行 `python scripts/snapshot-myfridge.py verify DIR`。核对每个文件的 SHA-256、每张表的行数、唯一所有者数量、SQLite 完整性和外键完整性。数据库与图标需要同一时间点的最终副本，正式迁移必须在源站停写后重新导出。
+3. 从旧 flycn 权威账号目录取得旧所有者 ID。核验 Casdoor 账号的邮箱所有权和稳定 `sub` 后，将其显式绑定到原 ID。部署的 `FRIDGEBOARD_CASDOOR_LEGACY_OWNERS` 以 JSON 对象配置，键是 Casdoor `sub`，值是旧所有者 ID。只有确切的 issuer 和 subject 获得旧账号数据。邮箱相同的其他 subject 不会继承旧数据。
+4. 对每个所有者从真实登录检查冰箱、库存、食谱、配对和权限边界。验收副本包含真实数据，只允许通过隔离入口访问。新站承接正式写入之前，须核对所有旧所有者已绑定。
+
+## 镜像和 iOS
+
+- GitHub Actions 的 `FridgeBoard ACR Image` 需要仓库变量 `MYFRIDGE_ACR_IMAGE` 及 Secrets `MYFRIDGE_ACR_USER`、`MYFRIDGE_ACR_PASSWORD`。镜像流水线生成 release 号，向 ACR 推送时间戳和提交标签，并输出镜像摘要。构建与推送只在经过审核的发布入口触发。
+- 在 Xcode Cloud 关联 GitHub 仓库和现有 Bundle ID `fyi.flycn.fridgeboard.ios`，选择 `frontend/ios/App/App.xcodeproj` 的共享 `App` scheme。设置 `VITE_APP_RELEASE` 为镜像发布号，`FRIDGEBOARD_IOS_BUILD_NUMBER` 为比现网同版本更高的构建号。根据验收目标设置 `FRIDGEBOARD_IOS_API_ORIGIN`。归档选用能够产生 Ad Hoc 导出的分发配置。
+- Xcode Cloud 脚本构建 Capacitor Web 资产，将同一 API 源站、版本和构建号写入主应用及小组件，并用现有验签器校验 Ad Hoc IPA。收到用户放行前只留验收产物。分发时将同一个 IPA 交给中文门户并完成 GitHub Release 的 Ad Hoc 摘要登记。现有 Bundle ID、App Group、描述文件所含设备和 IPA 摘要均须校验。
+- 在已登记 iPhone 上用门户覆盖安装，检查主 App、小组件、系统浏览器登录回跳、配对以及应用内更新。先为现有安装提供可发现的升级包，再安排旧域名的后续策略。正式域名切换前提交验收结果供确认。
+
+## 切换与回退
+
+验收完成并获确认后，旧服务暂停写入，重做最终快照并核对所有者绑定。向新站恢复后先通过回环和 TLS 健康检查，再切换站点反代，验证新站账号、业务请求和安装。旧服务及最终快照保留作回退用。新站产生正式写入后，回退须先处理新旧数据差异。发布记录包含 Git 提交、release、镜像摘要、备份和未验证项。

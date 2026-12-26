@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from fridgeboard import main as main_module
 from fridgeboard.ios_update_service import (
     FLYCN_IOS_INSTALLABLE_URL,
-    IOS_INSTALL_URL,
     IosUpdateService,
     IosUpdateServiceError,
     parse_ios_releases,
@@ -71,7 +70,8 @@ def test_rejects_broken_marked_release(field: str, value: object) -> None:
 
 
 @pytest.mark.anyio
-async def test_rechecks_portal_even_during_github_cache() -> None:
+@pytest.mark.parametrize("portal_origin", ["https://app.flycn.fyi", "https://app.myfridge.cn"])
+async def test_rechecks_portal_even_during_github_cache(portal_origin: str) -> None:
     """只公开实际安装的版本，并在门户变更时立即停止报价。"""
     github_calls = 0
     portal = portal_identity()
@@ -79,7 +79,7 @@ async def test_rechecks_portal_even_during_github_cache() -> None:
 
     async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal github_calls
-        if str(request.url) == FLYCN_IOS_INSTALLABLE_URL:
+        if str(request.url) == f"{portal_origin}/api/apps/fridgeboard/ios/installable":
             return httpx.Response(200, json=portal) if portal else httpx.Response(204)
         github_calls += 1
         return httpx.Response(200, json=[release("0.2.12", 17), release()])
@@ -87,10 +87,10 @@ async def test_rechecks_portal_even_during_github_cache() -> None:
     def factory(**kwargs: object) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=httpx.MockTransport(handler), **kwargs)
 
-    service = IosUpdateService(client_factory=factory, clock=lambda: now)
+    service = IosUpdateService(client_factory=factory, clock=lambda: now, portal_url=portal_origin)
     result = await service.latest_release()
     assert result.build_number == 4
-    assert result.install_url == f"{IOS_INSTALL_URL}/install/0.2.11/4/{'a' * 64}"
+    assert result.install_url == f"{portal_origin}/apps/fridgeboard/install/0.2.11/4/{'a' * 64}"
     for mismatch in ({"build_number": 3}, {"sha256": "b" * 64}, {"file_size": 10001}):
         portal = {**portal_identity(), **mismatch}
         assert await service.latest_release() is None
@@ -152,6 +152,9 @@ def test_route_returns_metadata_or_204_and_allows_ios_origin(
 ) -> None:
     """元数据和空结果均保持同域缓存及原生壳 CORS 契约。"""
     class StubService:
+        def __init__(self, *, portal_url: str) -> None:
+            assert portal_url
+
         async def latest_release(self):
             return None if empty else parse_ios_releases([release()])[0]
 
@@ -170,6 +173,9 @@ def test_route_returns_metadata_or_204_and_allows_ios_origin(
 def test_legacy_client_gets_no_update(monkeypatch: pytest.MonkeyPatch) -> None:
     """只支持通用跳转的已发行 App 不再收到可能安装错误版本的升级提示。"""
     class StubService:
+        def __init__(self, *, portal_url: str) -> None:
+            assert portal_url
+
         async def latest_release(self):
             pytest.fail("旧客户端不应查询更新产物")
 
@@ -182,6 +188,9 @@ def test_legacy_client_gets_no_update(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_route_preserves_failure_chain(monkeypatch: pytest.MonkeyPatch) -> None:
     """上游异常转换成可重试错误，不能冒充暂无更新。"""
     class StubService:
+        def __init__(self, *, portal_url: str) -> None:
+            assert portal_url
+
         async def latest_release(self):
             raise IosUpdateServiceError("请稍后重试")
 

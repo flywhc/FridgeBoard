@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 GITHUB_IOS_RELEASES_URL = "https://api.github.com/repos/flywhc/FridgeBoard/releases?per_page=100"
 IOS_INSTALL_URL = "https://app.flycn.fyi/apps/fridgeboard"
 FLYCN_IOS_INSTALLABLE_URL = "https://app.flycn.fyi/api/apps/fridgeboard/ios/installable"
+PORTAL_URLS = {"https://app.flycn.fyi", "https://app.myfridge.cn"}
 _LABEL = re.compile(r"^AdHoc build=([1-9][0-9]*) release=([0-9]{12})$")
 _VERSION = re.compile(r"^v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$")
 
@@ -57,7 +58,11 @@ class IosUpdateService:
         self,
         client_factory: Callable[..., httpx.AsyncClient] = httpx.AsyncClient,
         clock: Callable[[], float] = monotonic,
+        portal_url: str = "https://app.flycn.fyi",
     ) -> None:
+        if portal_url not in PORTAL_URLS:
+            raise ValueError("iOS 安装门户须使用已登记的 HTTPS 地址")
+        self._portal_url = portal_url
         self._client_factory = client_factory
         self._clock = clock
         self._cached: tuple[IosReleaseMetadata, ...] = ()
@@ -70,7 +75,8 @@ class IosUpdateService:
         任一发布渠道缺少匹配产物时返回 None；上游故障抛出可重试错误。
         """
         portal = await self._fetch(
-            "flycn", FLYCN_IOS_INSTALLABLE_URL,
+            "myfridge" if self._portal_url == "https://app.myfridge.cn" else "flycn",
+            f"{self._portal_url}/api/apps/fridgeboard/ios/installable",
             IosArtifactIdentity.model_validate, allow_empty=True,
         )
         if portal is None:
@@ -85,7 +91,11 @@ class IosUpdateService:
             fields = set(identity)
             for release in self._cached:
                 if release.model_dump(include=fields) == identity:
-                    return release.model_copy()
+                    return release.model_copy(update={
+                        "install_url": release.install_url.replace(
+                            IOS_INSTALL_URL, f"{self._portal_url}/apps/fridgeboard", 1,
+                        ),
+                    })
         return None
 
     async def _fetch[T](

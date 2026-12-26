@@ -34,6 +34,8 @@ npm run install:ios
 
 ## 配置与发布
 
+阿里云站点的验收、账号绑定及 Xcode Cloud 构建流程见 [阿里云迁移与验收](docs/myfridge-migration.md)。
+
 复制 `.env.example` 作为配置参考。密钥只能由部署环境或本机受保护文件提供，不能提交
 `.env`、数据库、Token、证书或 keystore。
 

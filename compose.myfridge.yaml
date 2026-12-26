@@ -1,0 +1,4 @@
+services:
+  fridgeboard:
+    ports:
+      - "127.0.0.1:${FRIDGEBOARD_LOOPBACK_PORT:-18182}:8000"

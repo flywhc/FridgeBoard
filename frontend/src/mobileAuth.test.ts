@@ -10,7 +10,8 @@ const secureSession = vi.hoisted(() => ({
   writeMobileSession: vi.fn(),
 }))
 
-vi.mock('./runtime', () => ({
+vi.mock('./runtime', async importOriginal => ({
+  ...await importOriginal<typeof import('./runtime')>(),
   appRuntime: { kind: 'capacitor', apiOrigin: 'https://api.example.test' },
   MOBILE_AUTH_REDIRECT_URI: 'fridgeboard://mobile/auth/callback',
   resolveApiUrl: (path: string) => `https://api.example.test${path}`,
