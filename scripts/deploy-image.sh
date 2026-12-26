@@ -25,6 +25,30 @@ EOF
 }
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+write_release() {
+  cat > "$1/frontend/src/release.ts" <<EOF
+// 由 scripts/deploy-image.sh 在发布时生成。
+const configuredRelease = '$2'
+export const isAppRelease = (value: unknown): value is string => typeof value === 'string' && /^\\d{12}$/.test(value)
+
+export const APP_RELEASE = isAppRelease(configuredRelease) ? configuredRelease : 'dev'
+EOF
+}
+
+if [ "${1:-}" = --prepare-image-context ]; then
+  [ "$#" -eq 3 ] || { echo "用法：--prepare-image-context REF DIRECTORY" >&2; exit 2; }
+  commit=$(git rev-parse --verify --end-of-options "$2^{commit}")
+  mkdir -m 700 "$3"
+  git archive --format=tar "$commit" -o "$3/source.tar"
+  tar -xf "$3/source.tar" -C "$3"
+  rm "$3/source.tar"
+  release_stamp=$(date -u '+%y%m%d%H%M%S')
+  write_release "$3" "$release_stamp"
+  printf '%s\n' "$release_stamp"
+  exit 0
+fi
+
 DEPLOY_CONFIG_FILE="${DEPLOY_CONFIG_FILE:-.deploy.env}"
 if [ "${1:-}" = --config ]; then
   [ "$#" -ge 2 ] || { echo "缺少 --config 的参数" >&2; exit 2; }
@@ -198,13 +222,7 @@ git archive --format=tar "$DEPLOY_REF" | tar -xf - -C "$archive_check_dir"
 # .env.prod 被 .gitignore 排除，发布时显式映射为服务器使用的 .env。
 cp "$DEPLOY_ENV_PROD_FILE" "$archive_check_dir/.env"
 chmod 600 "$archive_check_dir/.env"
-cat > "$archive_check_dir/frontend/src/release.ts" <<EOF
-// 由 scripts/deploy-image.sh 在发布时生成。
-const configuredRelease = '$release_stamp'
-export const isAppRelease = (value: unknown): value is string => typeof value === 'string' && /^\\d{12}$/.test(value)
-
-export const APP_RELEASE = isAppRelease(configuredRelease) ? configuredRelease : 'dev'
-EOF
+write_release "$archive_check_dir" "$release_stamp"
 echo "发布 release：$release_stamp"
 if [ -n "$DEPLOY_CHANGELOG_FILE" ]; then
   changelog_output="$DEPLOY_CHANGELOG_FILE"

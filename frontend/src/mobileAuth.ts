@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core'
-import { appRuntime, MOBILE_AUTH_REDIRECT_URI, resolveApiUrl } from './runtime'
+import { appRuntime, hasSharedIosRecipeApi, MOBILE_AUTH_REDIRECT_URI, resolveApiUrl } from './runtime'
 import { APP_RELEASE } from './release'
 import { takePendingMobileAuthCallback, type MobileAuthCallback } from './deepLink'
 import { openExternalUrl } from './nativeBridge'
@@ -344,7 +344,7 @@ export async function refreshMobileSession(rejectedAccessToken?: string): Promis
     if (recoverableIssue) clearMobileAuthIssue()
     if (rejectedAccessToken && rejectedAccessToken !== session.accessToken) return session.accessToken
     try {
-      if (Capacitor.getPlatform() === 'ios' && appRuntime.apiOrigin === 'https://fridge.flycn.fyi') {
+      if (Capacitor.getPlatform() === 'ios' && hasSharedIosRecipeApi(appRuntime.apiOrigin)) {
         return await refreshIosOwner(rejectedAccessToken ?? session.accessToken)
       }
       const response = await apiRequest<MobileSessionResponse>('/api/auth/mobile/refresh', {

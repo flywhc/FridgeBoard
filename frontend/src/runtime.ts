@@ -20,6 +20,11 @@ export const appRuntime: AppRuntimeConfig = Capacitor.isNativePlatform()
   ? { kind: 'capacitor', apiOrigin: validateCapacitorApiOrigin(CAPACITOR_API_ORIGIN) }
   : { kind: 'pwa', apiOrigin: null }
 
+/** 判断 API 是否与 iOS 食谱小组件共享原生刷新流程。 */
+export function hasSharedIosRecipeApi(origin: string | null): boolean {
+  return origin === 'https://fridge.flycn.fyi' || origin === 'https://f.myfridge.cn'
+}
+
 /** 将业务请求路径映射到当前运行时的 API 地址。 */
 export function resolveApiUrl(path: string, runtime: AppRuntimeConfig = appRuntime): string {
   if (runtime.kind === 'pwa' || /^https?:\/\//i.test(path)) return path

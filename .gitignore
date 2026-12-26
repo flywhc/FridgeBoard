@@ -12,6 +12,7 @@ frontend/dist/
 *.tsbuildinfo
 .relaycat/
 .env.prod
+.env.myfridge
 .deploy.env
 .data/
 .playwright-cli

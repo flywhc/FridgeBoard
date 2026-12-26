@@ -61,6 +61,7 @@ from fridgeboard.api_models import (
     OwnerLoginResponse,
 )
 from fridgeboard.auth import AccessService
+from fridgeboard.casdoor import Casdoor, CasdoorError
 from fridgeboard.category_match_routes import (
     DailyCategoryMatchContext,
     OwnerCategoryMatchContext,
@@ -263,6 +264,14 @@ def create_app(
     )
     configured_exchange_url = flycn_exchange_url or env_value("FRIDGEBOARD_FLYCN_EXCHANGE_URL")
     configured_secret = flycn_client_secret or env_value("FRIDGEBOARD_FLYCN_CLIENT_SECRET")
+    casdoor = Casdoor.from_config(
+        env_value("FRIDGEBOARD_CASDOOR_ISSUER") or "",
+        env_value("FRIDGEBOARD_CASDOOR_CLIENT_ID") or "",
+        env_value("FRIDGEBOARD_CASDOOR_CLIENT_SECRET") or "",
+        env_value("FRIDGEBOARD_CASDOOR_LEGACY_OWNERS") or "",
+    )
+    if casdoor and urlsplit(configured_base_url).scheme != "https":
+        raise ValueError("Casdoor 登录需要 HTTPS 的 FRIDGEBOARD_PUBLIC_BASE_URL")
     configured_local_owner = (
         local_owner_user_id or env_value("FRIDGEBOARD_LOCAL_OWNER_USER_ID") or ""
     ).strip() or None
@@ -454,7 +463,9 @@ def create_app(
     )
     application.state.database_engine = engine
     android_update_service = AndroidUpdateService()
-    ios_update_service = IosUpdateService()
+    ios_update_service = IosUpdateService(
+        portal_url=env_value("FRIDGEBOARD_PORTAL_URL") or "https://app.flycn.fyi",
+    )
 
     @application.exception_handler(StarletteHTTPException)
     async def log_http_exception(
@@ -974,7 +985,7 @@ def create_app(
         )
         return response
 
-    @application.get("/api/auth/login", summary="跳转到 flycn 登录授权")
+    @application.get("/api/auth/login", summary="跳转到账号登录授权")
     def login(
         request: Request,
         client: str | None = None,
@@ -983,9 +994,10 @@ def create_app(
         code_challenge: str | None = None,
         prompt: str | None = None,
     ) -> Response:
-        """开始 PWA 或 Capacitor App 的 flycn SSO 授权。"""
+        """开始 PWA 或 Capacitor App 的账号授权。"""
         callback_base_url = public_request_base_url(request)
-        if not configured_authorize_url or not callback_base_url:
+        authorize_url = casdoor.authorize_url if casdoor else configured_authorize_url
+        if not authorize_url or not callback_base_url:
             return browser_auth_error_response(
                 503,
                 "登录暂时不可用",
@@ -1025,16 +1037,26 @@ def create_app(
             request.url.path,
             "mobile" if mobile_login else "browser",
             prompt or "-",
-            _log_url(configured_authorize_url),
+            _log_url(authorize_url),
             _log_url(callback_url),
             _log_fingerprint(state),
             _log_fingerprint(sso_state),
         )
         authorize_query = {"redirect_uri": callback_url, "state": sso_state}
+        verifier = secrets.token_urlsafe(48) if casdoor else None
+        if casdoor and verifier:
+            authorize_query.update(casdoor.authorization_query(verifier))
         if prompt == "login":
             authorize_query["prompt"] = prompt
         query = urlencode(authorize_query)
-        response = RedirectResponse(f"{configured_authorize_url}?{query}")
+        response = RedirectResponse(
+            f"{authorize_url}?{query}", headers={"Cache-Control": "no-store"},
+        )
+        if verifier:
+            response.set_cookie(
+                "fb_casdoor_verifier", verifier, httponly=True, secure=True, samesite="lax",
+                max_age=300,
+            )
         response.set_cookie(
             "fb_sso_state",
             sso_state,
@@ -1081,9 +1103,9 @@ def create_app(
             )
         return response
 
-    @application.get("/api/auth/callback", summary="消费 flycn 单次授权码")
+    @application.get("/api/auth/callback", summary="消费单次授权码")
     async def login_callback(code: str, state: str, request: Request) -> Response:
-        """异步通过 Docker 私网兑换 flycn 授权码并签发本地所有者会话。"""
+        """兑换上游授权码并签发本地所有者会话。"""
         started_at = time.perf_counter()
         expected_state = request.cookies.get("fb_sso_state", "")
         logger.info(
@@ -1119,13 +1141,13 @@ def create_app(
                 mobile_code,
                 replay.mobile_state or state,
             )
-        if not configured_exchange_url or not configured_secret:
+        if not casdoor and (not configured_exchange_url or not configured_secret):
             return browser_auth_error_response(
                 503,
                 "登录暂时不可用",
                 "登录服务尚未准备好，请稍后重试。",
             )
-        if not secrets.compare_digest(state, expected_state):
+        if not expected_state or not secrets.compare_digest(state, expected_state):
             logger.warning(
                 "auth_sso_callback_state_mismatch code=%s state=%s expected_state=%s "
                 "elapsed_ms=%.1f",
@@ -1140,19 +1162,30 @@ def create_app(
                 "登录请求与当前会话不匹配，请返回家常食橱后重新登录。",
             )
         try:
-            async with httpx.AsyncClient(timeout=5) as client:
-                exchange_response = await client.post(
-                    configured_exchange_url,
-                    json={"code": code},
-                    headers={"Authorization": f"Bearer {configured_secret}"},
+            if casdoor:
+                verifier = request.cookies.get("fb_casdoor_verifier", "")
+                if not verifier:
+                    raise ValueError("Casdoor 授权校验信息已失效")
+                owner_user_id, owner_email = await casdoor.exchange(
+                    code, f"{configured_base_url}/api/auth/callback", verifier,
                 )
-                exchange_response.raise_for_status()
-                exchange_payload = exchange_response.json()
+            else:
+                assert configured_exchange_url and configured_secret
+                async with httpx.AsyncClient(timeout=5) as client:
+                    exchange_response = await client.post(
+                        configured_exchange_url,
+                        json={"code": code},
+                        headers={"Authorization": f"Bearer {configured_secret}"},
+                    )
+                    exchange_response.raise_for_status()
+                    exchange_payload = exchange_response.json()
                 owner_user_id = str(exchange_payload["user_id"])
                 owner_email = exchange_payload["email"]
                 if not isinstance(owner_email, str) or not owner_email.strip():
                     raise ValueError("SSO 返回的登录邮箱为空")
                 owner_email = owner_email.strip()
+        except CasdoorError:
+            return browser_auth_error_response(502, "登录未完成", "登录服务暂时无法验证身份。")
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 401:
                 logger.exception(
@@ -1251,7 +1284,9 @@ def create_app(
                 _log_url(mobile_redirect_uri),
                 (time.perf_counter() - started_at) * 1000,
             )
-            return mobile_callback_response(mobile_redirect_uri, mobile_code, mobile_state)
+            response = mobile_callback_response(mobile_redirect_uri, mobile_code, mobile_state)
+            response.delete_cookie("fb_casdoor_verifier", secure=True, httponly=True)
+            return response
         return_to = request.cookies.get("fb_sso_return_to", "/")
         if not return_to.startswith("/") or return_to.startswith("//"):
             return_to = "/"
@@ -1273,6 +1308,7 @@ def create_app(
         )
         response.delete_cookie("fb_sso_state")
         response.delete_cookie("fb_sso_return_to")
+        response.delete_cookie("fb_casdoor_verifier", secure=True, httponly=True)
         return response
 
     @application.post(

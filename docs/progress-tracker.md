@@ -1,3 +1,26 @@
+# GitHub 推送触发 iOS CI/CD（2026-12-27）
+
+- 状态：进行中（P13）。
+- 目标与范围：GitHub 推送验收分支后自动触发 Xcode Cloud，使用云端递增编号进行 Ad Hoc 归档、验签及隔离门户分发。保留显式 release tag 的正式发布入口，验收不触发正式门户发布或后端切换。
+- 需求基线与验证：用户要求自动触发 CI/CD，授权提交、推送、合入 `main` 和正式切换。预期核对 GitHub 提交、Xcode Cloud 自动启动原因、签名产物与门户回执摘要。新站独立上线，旧站持续服务。切换使用已核对的在线快照，保留两位旧所有者的原归属及独立回退路径。
+
+- 自动验收：GitHub 推送验收分支提交 `3df970f` 后，Xcode Cloud Build `1798310151` 显示「代码推送」、iOS 归档成功。正式发布标签限定 `ios-v` 前缀，独立环境密钥已保存。
+
+# 阿里云迁移与 Xcode Cloud 首发（2026-12-27）
+
+- 状态：进行中（部署 / P13）。用户已授权新站正式切换。
+- 目标与范围：迁移旧站 SQLite 和持久资产，保留原账号归属。新站使用 Casdoor、Agnes 中国站和 ACR 镜像，iOS 使用 Xcode Cloud 构建并通过现有中文门户做 Ad Hoc 分发。
+- 需求基线：用户确认全量迁移、保留现有账号数据、验收后再批准正式切换。复用北京 ECS、门户、DirectMail、现有移动端登录回跳和安装链路。
+- 预期验证：数据库和资产副本核对、旧账号绑定正反用例、浏览器和 App 登录、Agnes 中国站业务样例、镜像启动、Xcode Cloud 归档和已登记 iPhone 的门户覆盖安装。验收前保留旧站写入服务和正式域名路由。
+- 验收证据：北京 ECS 完成隔离快照恢复，32 张表、2 位所有者、144 个图标文件，SQLite 完整性通过且外键违规为 0。旧 flycn 两位所有者均存在有效账号，其中 1 位已有同邮箱的 Casdoor 已验证账号。独立 Casdoor 应用 `fridgeboard-rehearsal` 的真实授权码、PKCE、UserInfo 和本地 Web 会话已实测通过。后端 300 项、前端 523 项及 lint、前端生产构建通过。
+- 验收分支 `jason/myfridge-rehearsal`，提交 `13b95be97b284879c1b9413f31b4df85bc83c455`，独立 release `261226180233`，amd64 镜像 ID `sha256:541ba5dbb32d4eba593af8f0c2ae3ada77a17dbad421608e35f1796cee729564`。验收镜像用 SSH 导入北京 ECS，原始快照和校验清单位于 ECS 私密目录 `/opt/fridgeboard-rehearsal.kaj9dE9r`。容器和回环 HTTPS 健康检查通过，采样内存约 74 MiB。
+- 实测验收：接入真实 Casdoor 后，通过浏览器会话和移动端授权码交换读取同一旧账号的冰箱，库存与食谱 HTTP 200，越权访问另一所有者的库存被阻止。Agnes 中国站的分类、二维码、合成订单两项提取、关键词、水墨 SVG 和下载 PNG 均通过。中国站图片下载地址加入验收环境的精确域名允许列表。本地 iOS 运行 Xcode Cloud 前置脚本并通过无签名模拟器构建。
+- 云构建：已用原 Bundle ID `fyi.flycn.fridgeboard.ios` 创建家常食橱，Apple App ID `6852508328`。GitHub 只授权 `flywhc/FridgeBoard`。`Ad Hoc Rehearsal` 为手动 iOS 归档工作流，未启用自动分发。Build 1 导出后发现 Apple 将包内 `CFBundleVersion` 设置为云端编号，与预期不同。对齐产品级下一构建号后，提交 `13b95be` 的 Build `1798310150` 归档和云端验签通过。下载的 Ad Hoc IPA 本地复验通过，主 App 和小组件同为 `0.2.17`/`1798310150`，保留原 App Group，描述文件覆盖 iPhone 15 Pro Max 和 iPhone 18 Pro，包内 API 为 `https://f.myfridge.cn`，release 为 `261226180233`。
+- 门户验收：单独的 [安装验收条目](https://app.myfridge.cn/apps/fridgeboard-rehearsal) 已通过下载访问码、OTA manifest 和完整 IPA 下载。IPA 为 `10,829,665` 字节，下载与云签名包 SHA-256 一致，摘要 `ec9d26acb352c709f3c0522274a08a992c10c2448f2ef43121f1eee8317807f9`。初次下载被 Nginx 截断，查明隔离实例临时目录与正式门户共用、属主被改成 `nobody`。恢复正式门户临时目录为 `www-data`，为隔离实例配置独立目录并核对健康。
+- 中文门户发布完成：用户授权后，已将 Xcode Cloud 同一份 `0.2.17` Ad Hoc IPA 上架至正式 [家常食橱条目](https://app.myfridge.cn/apps/fridgeboard)。对应提交 `13b95be97b284879c1b9413f31b4df85bc83c455`，release `261226180233`，构建号 `1798310150`。已复验正式条目访问码、OTA 安装清单和 `10,829,665` 字节完整下载，SHA-256 与验签包一致。发布范围仅含门户 IPA，数据库和容器继续使用已有部署及验收记录。旧站健康检查正常，新站业务服务尚待切换，真机安装及应用内自动更新待验收。
+- 待验收与下一步：两台已登记 iPhone 目前未连接，尚无 Safari OTA 覆盖安装和启动证据。第二位所有者需完成 Casdoor 邮箱验证与身份绑定，旧站密码未同步。中国门户的公开自动更新元数据路由返回 404，手动下载沿用门户登录或访问码控制，应用内自动更新尚未联调。北京 ACR 尚未创建个人实例，控制台建实例前要求接受协议并确认个人版使用限制。正式切换仅更新北京 ECS 的新站路由。
+- 现场发现：两个已软删除且超过恢复期的旧冰箱仍引用自身旧储位。旧站和隔离环境的后台清理先删储位时触发 SQLite 外键约束并回滚。两侧健康检查正常，快照完整性及外键检查通过，历史数据已保留，清理问题尚未修复。
+
 # FridgeBoard 0.2.17 发布与 iOS 网页小组件排查（2026-12-19）
 
 - 状态：发布完成，待真机网页覆盖安装与组件库验收。
@@ -1443,6 +1466,7 @@
 
 | 范围 | 状态 | 维护入口 |
 | --- | --- | --- |
+| 阿里云部署与 iOS 发布（P13） | 进行中，正式切换待用户确认 | 本会话记录 |
 | 原生截图识别订单（P6 / P13.10） | iOS 快捷指令自动识别待评审；Android 向导已通过模拟器验证 | 本会话记录、功能设计 §6.4、移动端部署设计 P13.10 |
 | iOS Ad Hoc 应用内更新（P13.9 / PR-081 / RG-024） | 免登录入口已部署；Flycn 39 项测试及公网 OTA 下载通过，真机覆盖安装待验收 | 本会话记录、`frontend/src/IosAppUpdate.tsx`、`backend/fridgeboard/ios_update_service.py`、移动端部署设计 P13.9 |
 | App 长期登录并发恢复（P13） | 已发布 0.2.10；前端 488 项测试、lint、构建及双端签名验证通过；待真机验收 | 本会话记录、`frontend/src/appApi.ts`、`frontend/src/mobileAuth.ts`、移动端部署设计 |

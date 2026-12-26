@@ -4,7 +4,7 @@ import type { RecipeDay, Refrigerator } from './appTypes'
 import { orderRecipeDaysByCompletion } from './recipeCalendar'
 import type { RecipeCache } from './recipePageData'
 import { formatQuantity } from './quantity'
-import { appRuntime } from './runtime'
+import { appRuntime, hasSharedIosRecipeApi } from './runtime'
 
 /** The intentionally small refrigerator record persisted for widget selection. */
 export type RecipeWidgetFridge = Pick<Refrigerator, 'id' | 'name' | 'access_role'>
@@ -70,7 +70,7 @@ const RecipeWidget = registerPlugin<RecipeWidgetPlugin>('RecipeWidget', {
 function isWidgetRuntime(): boolean {
   const platform = Capacitor.getPlatform()
   return Capacitor.isNativePlatform() && (platform === 'android'
-    || (platform === 'ios' && appRuntime.apiOrigin === 'https://fridge.flycn.fyi'))
+    || (platform === 'ios' && hasSharedIosRecipeApi(appRuntime.apiOrigin)))
 }
 
 function requireString(value: unknown, field: string, maxLength: number): string {

@@ -1,0 +1,81 @@
+name: FridgeBoard Deployment Image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: fridgeboard-acr-image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY_IMAGE: ${{ vars.MYFRIDGE_ACR_IMAGE || format('ghcr.io/{0}/fridgeboard', github.repository_owner) }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: context
+        name: Prepare release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="$(scripts/deploy-image.sh --prepare-image-context "$GITHUB_SHA" "$RUNNER_TEMP/fridgeboard-context")"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+      - name: Configure shared BuildKit
+        run: |
+          if ! docker buildx inspect shared-builder >/dev/null 2>&1; then
+            docker buildx create --name shared-builder --driver docker-container
+          fi
+          docker buildx use shared-builder
+          docker buildx inspect shared-builder --bootstrap
+      - name: Build and smoke test
+        env:
+          RELEASE: ${{ steps.context.outputs.release }}
+        run: |
+          set -euo pipefail
+          [[ "$REGISTRY_IMAGE" =~ ^[a-z0-9.-]+/[a-z0-9_-]+/[a-z0-9_-]+$ ]]
+          docker buildx build --builder shared-builder --platform linux/amd64 \
+            --tag "$REGISTRY_IMAGE:$RELEASE" --tag "$REGISTRY_IMAGE:sha-$GITHUB_SHA" \
+            --load "$RUNNER_TEMP/fridgeboard-context"
+          docker run -d --name fridgeboard-smoke -p 127.0.0.1:18182:8000 "$REGISTRY_IMAGE:$RELEASE"
+          trap 'docker rm -f fridgeboard-smoke >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 2 \
+            http://127.0.0.1:18182/healthz
+          docker exec fridgeboard-smoke python -c 'from pathlib import Path; import sys; assert any(sys.argv[1] in p.read_text() for p in Path("/app/frontend/dist/assets").glob("*.js"))' "$RELEASE"
+      - name: Push immutable image
+        env:
+          RELEASE: ${{ steps.context.outputs.release }}
+          ACR_IMAGE: ${{ vars.MYFRIDGE_ACR_IMAGE }}
+          ACR_USER: ${{ secrets.MYFRIDGE_ACR_USER }}
+          ACR_PASSWORD: ${{ secrets.MYFRIDGE_ACR_PASSWORD }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$RUNNER_TEMP/fridgeboard-registry"
+          install -d -m 700 "$DOCKER_CONFIG"
+          trap 'docker logout "${REGISTRY_IMAGE%%/*}" >/dev/null 2>&1 || true' EXIT
+          if [[ -n "$ACR_IMAGE" ]]; then
+            : "${ACR_USER:?缺少 ACR 用户名}" "${ACR_PASSWORD:?缺少 ACR 密钥}"
+            printf '%s' "$ACR_PASSWORD" | docker login "${REGISTRY_IMAGE%%/*}" --username "$ACR_USER" --password-stdin
+          else
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          fi
+          push_tag() {
+            for delay in 0 5 15; do
+              sleep "$delay"
+              docker push "$1" && return 0
+            done
+            return 1
+          }
+          push_tag "$REGISTRY_IMAGE:sha-$GITHUB_SHA"
+          push_tag "$REGISTRY_IMAGE:$RELEASE"
+          digest="$(docker buildx imagetools inspect "$REGISTRY_IMAGE:$RELEASE" --format '{{json .Manifest}}' | jq -er '.digest')"
+          digest="$REGISTRY_IMAGE@$digest"
+          printf 'Release `%s` · Commit `%s` · Image `%s`\n' "$RELEASE" "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"

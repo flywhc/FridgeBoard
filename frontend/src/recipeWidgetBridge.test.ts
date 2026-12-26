@@ -15,7 +15,10 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform, isNativePlatform: isNative },
   registerPlugin: () => nativePlugin,
 }))
-vi.mock('./runtime', () => ({ appRuntime: { apiOrigin: 'https://fridge.flycn.fyi' } }))
+vi.mock('./runtime', async importOriginal => ({
+  ...await importOriginal<typeof import('./runtime')>(),
+  appRuntime: { apiOrigin: 'https://f.myfridge.cn' },
+}))
 
 import type { RecipeDay, Refrigerator } from './appTypes'
 import { clearAll, clearForFridge, publishFridges, publishWeek, refreshWidgets, advanceAccountGeneration } from './recipeWidgetBridge'
