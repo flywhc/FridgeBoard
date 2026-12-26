@@ -15,10 +15,17 @@ if ! command -v node >/dev/null || [[ "$(node -p 'process.versions.node.split(".
   export PATH="$(brew --prefix node@24)/bin:$PATH"
 fi
 version="$(node -p "require('./frontend/package.json').version")"
-build="${FRIDGEBOARD_IOS_BUILD_NUMBER:-${CI_BUILD_NUMBER:?缺少 iOS 构建号}}"
+build="${CI_BUILD_NUMBER:?缺少 Xcode Cloud 构建号}"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$build" =~ ^[1-9][0-9]{0,9}$ ]] || (( build > 2100000000 )); then
   echo "iOS 版本或构建号无效。" >&2
   exit 1
+fi
+if [[ "${CI_TAG:-}" =~ ^ios-v[0-9]+\.[0-9]+\.[0-9]+-([0-9]{12})$ ]]; then
+  export VITE_APP_RELEASE="${BASH_REMATCH[1]}"
+  if [[ "$CI_TAG" != "ios-v$version-$VITE_APP_RELEASE" ]]; then
+    echo "iOS 发布标签版本与 package.json 不一致。" >&2
+    exit 1
+  fi
 fi
 if [[ "${CI_XCODEBUILD_ACTION:-}" == archive && ! "${VITE_APP_RELEASE:-}" =~ ^[0-9]{12}$ ]]; then
   echo "归档需要部署脚本生成的 12 位 VITE_APP_RELEASE。" >&2

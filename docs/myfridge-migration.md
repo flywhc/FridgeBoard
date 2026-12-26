@@ -6,7 +6,7 @@
 
 - 使用单独的 Compose 项目、容器名、数据卷、Docker 网络和回环端口，防止与现有门户及正式服务共享数据。Compose 配置由 `compose.yaml` 和 `compose.myfridge.yaml` 组合，指定 `FRIDGEBOARD_IMAGE` 为不可变镜像摘要。使用 `docker compose pull` 和 `docker compose up -d --no-build --wait` 启动。
 - Casdoor 验收应用 `fridgeboard-rehearsal` 只登记 `https://localhost:18443/api/auth/callback`，通过本地 TLS 入口或测试客户端回跳。正式应用注册后登记 `https://f.myfridge.cn/api/auth/callback`。正式 Nginx 日志使用 `$uri` 记录认证路径，避免把授权码和 state 写入访问日志。
-- 从 Agnes 中国站控制台创建 `default` API Key，写进项目根目录已忽略的 `.env.myfridge` 的 `FRIDGEBOARD_AGNES_API_TOKEN`。验收运行配置将该 Key 和 Casdoor 密钥只传给后端。聊天和视觉使用 `agnes-3.0-flash`，图片使用 `agnes-image-2.5-flash`。验收时检查账户当前计费和 RPM，使用合成物品图、合成订单、分类文本、二维码文本和一个图标生成请求。
+- 从 Agnes 中国站控制台创建 `default` API Key，写进项目根目录已忽略的 `.env.myfridge` 的 `FRIDGEBOARD_AGNES_API_TOKEN`。验收运行配置将该 Key 和 Casdoor 密钥只传给后端。聊天和视觉使用 `agnes-3.0-flash`，图片使用 `agnes-image-2.5-flash`，将实测返回的 `cos-platform-outputs.agnes-ai.cn` 配入 `FRIDGEBOARD_AGNES_IMAGE_HOSTS`。验收时检查账户当前计费和 RPM，使用合成物品图、合成订单、分类文本、二维码文本和一个图标生成请求。
 
 ## 数据及账号
 
@@ -18,8 +18,8 @@
 ## 镜像和 iOS
 
 - GitHub Actions 的 `FridgeBoard ACR Image` 需要仓库变量 `MYFRIDGE_ACR_IMAGE` 及 Secrets `MYFRIDGE_ACR_USER`、`MYFRIDGE_ACR_PASSWORD`。镜像流水线生成 release 号，向 ACR 推送时间戳和提交标签，并输出镜像摘要。构建与推送只在经过审核的发布入口触发。
-- 在 Xcode Cloud 关联 GitHub 仓库和现有 Bundle ID `fyi.flycn.fridgeboard.ios`，选择 `frontend/ios/App/App.xcodeproj` 的共享 `App` scheme。设置 `VITE_APP_RELEASE` 为镜像发布号，`FRIDGEBOARD_IOS_BUILD_NUMBER` 为比现网同版本更高的构建号。根据验收目标设置 `FRIDGEBOARD_IOS_API_ORIGIN`。归档选用能够产生 Ad Hoc 导出的分发配置。
-- Xcode Cloud 脚本构建 Capacitor Web 资产，将同一 API 源站、版本和构建号写入主应用及小组件，并用现有验签器校验 Ad Hoc IPA。收到用户放行前只留验收产物。分发时将同一个 IPA 交给中文门户并完成 GitHub Release 的 Ad Hoc 摘要登记。现有 Bundle ID、App Group、描述文件所含设备和 IPA 摘要均须校验。
+- Xcode Cloud 监听 `main` 和 `jason/myfridge-rehearsal` 的 GitHub 推送，并监听以 `ios-v` 开头的发布标签。选择 `frontend/ios/App/App.xcodeproj` 的共享 `App` scheme，签名构建号一律使用 Apple 递增的 `CI_BUILD_NUMBER`。分支验收使用当前环境的 `VITE_APP_RELEASE`。正式标签格式为 `ios-v<应用版本>-<后端 release>`，该 release 由镜像发布脚本生成，标签版本必须与 `frontend/package.json` 一致。
+- 归档生成 Ad Hoc IPA，验签成功后，验收分支使用 `FRIDGEBOARD_IOS_REHEARSAL_PORTAL_TOKEN` 上传 `fridgeboard-rehearsal`，正式 iOS 标签使用 `FRIDGEBOARD_IOS_RELEASE_PORTAL_TOKEN` 上传 `fridgeboard`。两个密钥分别限制在各自的门户 App。普通 `main` 推送只归档，验签脚本校对门户回执中的版本、构建号、文件大小和摘要。应用内自动更新还需要独立验收门户元数据和 GitHub 摘要登记链路。
 - 在已登记 iPhone 上用门户覆盖安装，检查主 App、小组件、系统浏览器登录回跳、配对以及应用内更新。先为现有安装提供可发现的升级包，再安排旧域名的后续策略。正式域名切换前提交验收结果供确认。
 
 ## 切换与回退
