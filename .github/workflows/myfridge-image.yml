@@ -46,8 +46,11 @@ jobs:
             --load "$RUNNER_TEMP/fridgeboard-context"
           docker run -d --name fridgeboard-smoke -p 127.0.0.1:18182:8000 "$REGISTRY_IMAGE:$RELEASE"
           trap 'docker rm -f fridgeboard-smoke >/dev/null' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 2 \
-            http://127.0.0.1:18182/healthz
+          if ! curl --fail --silent --show-error --retry 15 --retry-all-errors \
+            --retry-delay 2 --max-time 3 http://127.0.0.1:18182/healthz; then
+            docker logs fridgeboard-smoke
+            exit 1
+          fi
           docker exec fridgeboard-smoke python -c 'from pathlib import Path; import sys; assert any(sys.argv[1] in p.read_text() for p in Path("/app/frontend/dist/assets").glob("*.js"))' "$RELEASE"
       - name: Push immutable image
         env:
