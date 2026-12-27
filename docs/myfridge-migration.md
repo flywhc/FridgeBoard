@@ -15,12 +15,30 @@
 3. 从旧 flycn 权威账号目录取得旧所有者 ID。核验 Casdoor 账号的邮箱所有权和稳定 `sub` 后，将其显式绑定到原 ID。部署的 `FRIDGEBOARD_CASDOOR_LEGACY_OWNERS` 以 JSON 对象配置，键是 Casdoor `sub`，值是旧所有者 ID。只有确切的 issuer 和 subject 获得旧账号数据。邮箱相同的其他 subject 不会继承旧数据。
 4. 对已绑定的所有者从真实登录检查冰箱、库存、食谱、配对和权限边界。未绑定旧账号的业务记录保留原 ID，所有者仍通过旧站访问。后续完成 Casdoor 邮箱验证和人工核验后，再添加正式绑定。
 
-## 镜像和 iOS
+## 阿里云全平台发布
 
-- GitHub Actions 的 `FridgeBoard Deployment Image` 在 `main` 推送时自动构建、启动检查并推送镜像。配置 `MYFRIDGE_ACR_IMAGE`、`MYFRIDGE_ACR_USER` 和 `MYFRIDGE_ACR_PASSWORD` 时使用 ACR，当前默认使用 GHCR。镜像流水线生成 release 号，同时写入时间戳标签、提交标签和可部署摘要。ECS 上线单独执行，按镜像摘要核对来源并在升级前备份数据库。如果 ECS 直拉超时，可从 GHCR 拉取同一摘要并经 SSH 导入，核对镜像配置摘要和公网 release。
-- 要发布新 iOS 版本，将版本号随代码合入 `main`，并同步 `frontend/package.json`、对应锁文件及项目已有的版本文件。GitHub 在该提交通过完整 CI 和镜像构建、启动检查及推送后，为高于现有 iOS 发布标签的版本创建 `ios-v<应用版本>-<镜像 release>` 标签。普通提交和重跑不重新发布同版本，标签由 GitHub 创建。
-- Xcode Cloud 从 GitHub 的正式标签变更启动 Ad Hoc 归档，保留 `main` 代码推送的常规归档。使用共享 `App` scheme 和 Apple 分配的 `CI_BUILD_NUMBER`。标签归档使用镜像 release，并要求标签版本与 `frontend/package.json` 一致。
-- 只有正式标签的归档上传到 `app.myfridge.cn` 的家常食橱，使用范围仅为该应用的 `FRIDGEBOARD_IOS_RELEASE_PORTAL_TOKEN`。归档钩子先验签，再校验门户回执中的版本、构建号、文件大小和摘要。正常发布无需打开 Xcode 或 App Store Connect。旧站用户继续使用原站和原安装渠道。
+- GitHub 的 `MyFridge Production` 在 `main` 推送时执行 CI、Web 和后端镜像构建与启动检查，以及带正式签名的 Android APK 构建。Xcode Cloud 同时接收 `main` 推送并归档 iOS。普通提交不切换生产镜像，也不上架移动安装包。
+- 升版发布时，把 `frontend/package.json` 和 `frontend/package-lock.json` 的应用版本一起更新后合入 `main`。版本高于已有正式标签时，同一套工作流自动发布。Android、iOS 和 Web 使用同一产品版本和 release。Android 构建号取 release 对应的 Unix 秒数，iOS 使用 Apple 分配的递增构建号。
+- 同版本重发时，从 `main` 选定提交，推送新的 `release-v<版本>-<12 位 UTC release>` 标签。标签工作流重新校验提交、版本、次序和各端产物；不需要为各端分别打标签。示例在本地与 GitHub 主分支同步后执行。
+
+  ```bash
+  git fetch origin main
+  release="$(scripts/deploy-image.sh --release-stamp)"
+  tag="release-v0.2.17-${release}"
+  git tag -a "$tag" origin/main -m '阿里云 0.2.17 全平台重发'
+  git push origin "refs/tags/$tag"
+  ```
+
+- 正式发布先等待 CI、镜像和 APK 通过，再通过仅允许发布指令的 SSH 凭据把已核对的镜像部署到北京 ECS。服务器先备份 SQLite，并校验容器和公网健康接口；健康检查失败恢复上一镜像。镜像发布仍记录 OCI 摘要。工作流通过 SSH 传输已构建镜像，避免 ECS 直拉海外镜像仓库超时。
+- ECS 健康后，GitHub 上传签名 APK 到中文门户的家常食橱，校验版本、构建号、文件大小和摘要，再推送内部 `ios-v<版本>-<release>` 标签。Xcode Cloud 检查对应的全平台正式标签指向同一提交，归档并验签后上传 IPA。日常发布只需操作 GitHub。门户允许同版本用更高构建号覆盖已有安装包。
+- Android 正式 APK 的 WebView、食谱小组件和配对 App Link 都使用 `f.myfridge.cn`，沿用原应用 ID 和正式签名。阿里云版 APK 从中文门户分发，应用内不会下载旧站 GitHub Release 的 APK。旧渠道的 Android 源站仍为 `fridge.flycn.fyi`。
+- GitHub 环境 `myfridge-production` 保存 `MYFRIDGE_DEPLOY_KEY`、`MYFRIDGE_DEPLOY_KNOWN_HOSTS` 和 `MYFRIDGE_ANDROID_PORTAL_TOKEN`。Android 复用仓库的 Android 签名 Secrets。iOS 正式上传令牌保存在 Xcode Cloud。ECS 的 `/usr/local/sbin/fridgeboard-myfridge-release` 由 `scripts/deploy-myfridge-image.sh` 安装，发布凭据只允许检查或调用此脚本。
+- 发布失败先查看 GitHub 任务与 Apple 构建结果。GitHub 可重跑失败的任务，沿用已通过的镜像和 APK。上线后的旧版本回退保留当前数据库，若遇到数据库迁移兼容问题，使用发布前备份走人工恢复。
+
+## RackNerd 手工发布
+
+- GitHub 的 `RackNerd Manual Release` 只能手动触发。按需选 Web、Android 或 iOS。Web 调用既有 `scripts/deploy-image.sh`；移动端启动原来的手工发布工作流，沿用旧站和旧安装渠道。
+- GitHub 手工 Web 部署需要在 `racknerd-production` 环境配置 `RACKNERD_DEPLOY_HOST`（可选 `RACKNERD_DEPLOY_USER`），以及 `RACKNERD_DEPLOY_KEY`、`RACKNERD_DEPLOY_KNOWN_HOSTS`、`RACKNERD_ENV_PROD`。已有受保护的本地部署配置可继续直接运行 `scripts/deploy-image.sh`。
 
 ## 切换与回退
 

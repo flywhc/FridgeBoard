@@ -16,7 +16,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Small HTTPS client for the existing owner/daily recipe endpoints. */
 public final class RecipeWidgetApiClient {
-    public static final String API_ORIGIN = "https://fridge.flycn.fyi";
+    public static final String API_ORIGIN = BuildConfig.FRIDGEBOARD_API_ORIGIN;
     public static final int CONNECT_TIMEOUT_MS = 15_000;
     public static final int READ_TIMEOUT_MS = 20_000;
     private static final int MAX_RESPONSE_BYTES = 1_048_576;

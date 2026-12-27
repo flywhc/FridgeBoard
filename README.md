@@ -1,6 +1,6 @@
 # FridgeBoard
 
-家庭冰箱库存看板。常规 PWA 入口：<https://fridge.flycn.fyi/>；Kindle 入口：
+家庭冰箱库存看板。阿里云 PWA 入口：<https://f.myfridge.cn/>；旧站 PWA 入口：<https://fridge.flycn.fyi/>；Kindle 入口：
 <https://kindle.flycn.fyi/>。
 
 ## 项目文档
@@ -34,15 +34,9 @@ npm run install:ios
 
 ## 配置与发布
 
-阿里云站点的验收、账号绑定及 Xcode Cloud 构建流程见 [阿里云迁移与验收](docs/myfridge-migration.md)。
+阿里云的 Web、后端、Android 与 iOS 共用 [全平台发布流程](docs/myfridge-migration.md)。合入 `main` 自动构建，升版自动发布，同版本用新的 `release-v<版本>-<UTC release>` 标签重发。移动端正式安装包在 <https://app.myfridge.cn/apps/fridgeboard>。
 
-复制 `.env.example` 作为配置参考。密钥只能由部署环境或本机受保护文件提供，不能提交
-`.env`、数据库、Token、证书或 keystore。
-
-生产环境使用单容器、单 Uvicorn 进程和 SQLite；发布脚本每次从本机受保护的 `.env.prod` 读取
-生产配置，并覆盖服务器 `/opt/fridgeboard/.env` 后再重建容器。部署前确认 `.env.prod`、数据卷
-及 Docker external network `proxy` 已准备好。Android 正式 APK 通过 GitHub Release 发布，
-iOS IPA 由本地脚本构建。
+复制 `.env.example` 作为配置参考。密钥由部署环境或本机受保护文件提供。RackNerd 保留 `RackNerd Manual Release` 和本地脚本的手工入口，继续使用原渠道。
 
 ## 高级命令
 
@@ -62,13 +56,13 @@ iOS IPA 由本地脚本构建。
 | 前端 lint / 测试 / 构建 | `npm run --prefix frontend lint` / `test` / `build` |
 | 后端检查 / 测试 | `uv run ruff check backend` / `uv run pytest` |
 | Docker 构建 | `docker build --tag fridgeboard:local .` |
-| 发布生产环境（同步 `.env.prod`） | `scripts/deploy-image.sh` |
+| 手工部署 RackNerd（同步 `.env.prod`） | `scripts/deploy-image.sh` |
 | 发布前检查参数 | `scripts/deploy-image.sh --dry-run` |
 | 查看 Android 设备 | `adb devices` |
 
 所有 Android 主包构建都必须使用线上同一正式签名；找不到签名材料时构建直接失败，禁止回退到
 Android Debug 证书。Gradle 会自动查找仓库外的 `~/secure/fridgeboard-keystore.properties`，也可用
-环境变量覆盖路径。推送 `v*` tag 会触发 GitHub Actions 的 Android Release workflow；不要把密钥、证书或生产数据放入 Git。
+环境变量覆盖路径。阿里云 Android 随全平台发布流程上架，旧渠道 Android Release 由 GitHub 手工触发。
 
 ### Android 签名材料位置
 

@@ -23,9 +23,8 @@ export function validatePortalRelease(result, expected) {
   }
 }
 
-async function publish(path, version, build) {
-  const target = portalReleaseTarget(process.env, version)
-  if (!target) return
+/** 将已验签移动产物上传到中文门户，并验证回执确实指向同一文件。 */
+export async function publishPortalArtifact({ path, version, build, platform, target }) {
   if (!target.token || !/^[0-9]{12}$/.test(target.release ?? '')) {
     throw new Error(`门户条目 ${target.slug} 缺少受限发布令牌或有效 release。`)
   }
@@ -34,12 +33,15 @@ async function publish(path, version, build) {
   const digest = hash.digest('hex')
   const file = await openAsBlob(path, { type: 'application/octet-stream' })
   const form = new FormData()
-  form.set('platform', 'ios')
+  form.set('platform', platform)
   form.set('variant', 'universal')
   form.set('version', version)
   form.set('build_number', build)
-  form.set('release_notes', `Xcode Cloud Ad Hoc · release ${target.release} · Git ${process.env.CI_COMMIT ?? ''}`)
-  form.set('artifact', file, `FridgeBoard-${version}-ios.ipa`)
+  form.set('release_notes', `release ${target.release} · Git ${process.env.CI_COMMIT ?? process.env.GITHUB_SHA ?? ''}`)
+  const filename = platform === 'ios'
+    ? `FridgeBoard-${version}-ios.ipa`
+    : `FridgeBoard-${version}-android-${build}.apk`
+  form.set('artifact', file, filename)
   const response = await fetch(`${portal}/api/apps/${target.slug}/releases`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${target.token}` },
@@ -50,7 +52,7 @@ async function publish(path, version, build) {
   if (!response.ok) throw new Error(`门户 ${target.slug} 上传返回 HTTP ${response.status}。`)
   validatePortalRelease(await response.json(), {
     app_slug: target.slug,
-    platform: 'ios',
+    platform,
     version,
     build_number: build,
     file_size: file.size,
@@ -60,5 +62,7 @@ async function publish(path, version, build) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await publish(...process.argv.slice(2))
+  const [path, version, build] = process.argv.slice(2)
+  const target = portalReleaseTarget(process.env, version)
+  if (target) await publishPortalArtifact({ path, version, build, platform: 'ios', target })
 }

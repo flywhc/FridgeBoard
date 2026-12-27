@@ -1,5 +1,5 @@
 import { downloadAndInstallApk, getNativeAppInfo, type NativeAppInfo, openInstallSettings } from './nativeBridge'
-import { resolveApiUrl } from './runtime'
+import { appRuntime, resolveApiUrl } from './runtime'
 
 export const GITHUB_ANDROID_RELEASES_URL = 'https://api.github.com/repos/flywhc/FridgeBoard/releases/latest'
 export const ANDROID_RELEASE_METADATA_PATH = '/api/mobile/android/releases/latest'
@@ -178,6 +178,9 @@ export function isAndroidUpdateAvailable(localVersionCode: number, remoteBuildNu
 
 /** Fetch and validate the latest public Android release metadata. */
 export async function checkForAndroidUpdate(fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<AndroidUpdateCheck> {
+  if (appRuntime.apiOrigin === 'https://f.myfridge.cn') {
+    throw new Error('请在 app.myfridge.cn 下载阿里云版 Android 安装包。')
+  }
   const local = await getNativeAppInfo()
   if (signal?.aborted) throw new DOMException('更新检查已取消。', 'AbortError')
   if (local.platform !== 'android') throw new Error('当前运行环境不是 Android APK。')

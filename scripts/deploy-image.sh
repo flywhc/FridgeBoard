@@ -36,14 +36,26 @@ export const APP_RELEASE = isAppRelease(configuredRelease) ? configuredRelease :
 EOF
 }
 
+if [ "${1:-}" = --release-stamp ]; then
+  date -u '+%y%m%d%H%M%S'
+  exit 0
+fi
+
 if [ "${1:-}" = --prepare-image-context ]; then
-  [ "$#" -eq 3 ] || { echo "用法：--prepare-image-context REF DIRECTORY" >&2; exit 2; }
+  [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || {
+    echo "用法：--prepare-image-context REF DIRECTORY [RELEASE]" >&2
+    exit 2
+  }
+  release_stamp=${4:-$(date -u '+%y%m%d%H%M%S')}
+  case "$release_stamp" in
+    *[!0-9]*) echo "release 必须为 12 位数字" >&2; exit 2 ;;
+  esac
+  [ "${#release_stamp}" -eq 12 ] || { echo "release 必须为 12 位数字" >&2; exit 2; }
   commit=$(git rev-parse --verify --end-of-options "$2^{commit}")
   mkdir -m 700 "$3"
   git archive --format=tar "$commit" -o "$3/source.tar"
   tar -xf "$3/source.tar" -C "$3"
   rm "$3/source.tar"
-  release_stamp=$(date -u '+%y%m%d%H%M%S')
   write_release "$3" "$release_stamp"
   printf '%s\n' "$release_stamp"
   exit 0

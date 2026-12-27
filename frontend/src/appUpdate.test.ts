@@ -10,6 +10,7 @@ const native = vi.hoisted(() => ({
 vi.mock('./nativeBridge', () => native)
 
 import { ANDROID_RELEASE_METADATA_PATH, ANDROID_UPDATE_CHECK_COOLDOWN_MS, checkForAndroidUpdate, formatReleaseNotes, isAndroidUpdateAvailable, markAndroidUpdateCheck, parseGitHubAndroidRelease, shouldAutoCheckAndroidUpdate } from './appUpdate'
+import { appRuntime } from './runtime'
 
 const release = {
   tag_name: 'v1.2.0',
@@ -120,6 +121,18 @@ describe('Android APK 更新检查', () => {
 
     await expect(checkForAndroidUpdate(fetcher)).resolves.toMatchObject({ available: true })
     expect(fetcher).toHaveBeenNthCalledWith(2, 'https://api.github.com/repos/flywhc/FridgeBoard/releases/latest', expect.any(Object))
+  })
+
+  it('阿里云 APK 只使用中文门户分发，不查询旧站 APK', async () => {
+    const originalOrigin = appRuntime.apiOrigin
+    appRuntime.apiOrigin = 'https://f.myfridge.cn'
+    const fetcher = vi.fn()
+    try {
+      await expect(checkForAndroidUpdate(fetcher)).rejects.toThrow('app.myfridge.cn')
+      expect(fetcher).not.toHaveBeenCalled()
+    } finally {
+      appRuntime.apiOrigin = originalOrigin
+    }
   })
 
   it('自动检查使用本地冷却，手动检查可通过标记时间控制下一次自动检查', () => {

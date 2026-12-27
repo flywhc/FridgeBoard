@@ -22,6 +22,10 @@ if (!missingSigningProperties.isEmpty()) {
 def packageMetadata = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
 def releaseVersionCode = (System.getenv('FRIDGEBOARD_ANDROID_VERSION_CODE') ?: '1').toInteger()
 def releaseVersionName = System.getenv('FRIDGEBOARD_APP_VERSION') ?: packageMetadata.version
+def apiOrigin = System.getenv('VITE_CAPACITOR_API_ORIGIN') ?: 'https://fridge.flycn.fyi'
+if (!(apiOrigin in ['https://fridge.flycn.fyi', 'https://f.myfridge.cn'])) {
+    throw new GradleException('Android API 源站必须是 FridgeBoard 的 HTTPS 正式域名。')
+}
 
 android {
     namespace = "com.fridgeboard.app"
@@ -32,12 +36,18 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode releaseVersionCode
         versionName releaseVersionName
+        manifestPlaceholders.fridgeboardHost = new URI(apiOrigin).host
+        buildConfigField 'String', 'FRIDGEBOARD_API_ORIGIN', "\"${apiOrigin}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

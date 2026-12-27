@@ -1,40 +1,70 @@
-name: FridgeBoard Deployment Image
+name: MyFridge Production
 
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+    tags: [release-v*]
 
 permissions:
   contents: read
 
 concurrency:
-  group: fridgeboard-acr-image
+  group: fridgeboard-myfridge-production
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      release: ${{ steps.plan.outputs.release }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+      commit: ${{ steps.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate main commit and resolve the release
+        id: plan
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD^{commit})"
+          git merge-base --is-ancestor "$commit" origin/main
+          requested_tag=
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then requested_tag="$GITHUB_REF_NAME"; fi
+          version="$(node -p "require('./frontend/package.json').version")"
+          stamp="$(scripts/deploy-image.sh --release-stamp)"
+          git for-each-ref --format='%(refname:short) %(objectname) %(*objectname)' refs/tags \
+            | node scripts/myfridge-release-plan.mjs "$version" "$stamp" "$commit" "$requested_tag" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+
   verify:
+    needs: plan
     uses: ./.github/workflows/ci.yml
 
   image:
-    if: github.ref == 'refs/heads/main'
+    needs: plan
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     outputs:
-      release: ${{ steps.context.outputs.release }}
+      manifest: ${{ steps.push.outputs.manifest }}
+      config: ${{ steps.push.outputs.config }}
     env:
+      RELEASE: ${{ needs.plan.outputs.release }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
       REGISTRY_IMAGE: ${{ vars.MYFRIDGE_ACR_IMAGE || format('ghcr.io/{0}/fridgeboard', github.repository_owner) }}
     steps:
       - uses: actions/checkout@v4
-      - id: context
-        name: Prepare release archive
+      - name: Prepare release archive
         shell: bash
         run: |
           set -euo pipefail
-          release="$(scripts/deploy-image.sh --prepare-image-context "$GITHUB_SHA" "$RUNNER_TEMP/fridgeboard-context")"
-          echo "release=$release" >> "$GITHUB_OUTPUT"
+          scripts/deploy-image.sh --prepare-image-context "$COMMIT" "$RUNNER_TEMP/fridgeboard-context" "$RELEASE"
       - name: Configure shared BuildKit
         run: |
           if ! docker buildx inspect shared-builder >/dev/null 2>&1; then
@@ -43,13 +73,11 @@ jobs:
           docker buildx use shared-builder
           docker buildx inspect shared-builder --bootstrap
       - name: Build and smoke test
-        env:
-          RELEASE: ${{ steps.context.outputs.release }}
         run: |
           set -euo pipefail
           [[ "$REGISTRY_IMAGE" =~ ^[a-z0-9.-]+/[a-z0-9_-]+/[a-z0-9_-]+$ ]]
           docker buildx build --builder shared-builder --platform linux/amd64 \
-            --tag "$REGISTRY_IMAGE:$RELEASE" --tag "$REGISTRY_IMAGE:sha-$GITHUB_SHA" \
+            --tag "$REGISTRY_IMAGE:$RELEASE" --tag "$REGISTRY_IMAGE:sha-$COMMIT" \
             --load "$RUNNER_TEMP/fridgeboard-context"
           docker run -d --name fridgeboard-smoke -p 127.0.0.1:18182:8000 "$REGISTRY_IMAGE:$RELEASE"
           trap 'docker rm -f fridgeboard-smoke >/dev/null' EXIT
@@ -60,8 +88,8 @@ jobs:
           fi
           docker exec fridgeboard-smoke python -c 'from pathlib import Path; import sys; assert any(sys.argv[1] in p.read_text() for p in Path("/app/frontend/dist/assets").glob("*.js"))' "$RELEASE"
       - name: Push immutable image
+        id: push
         env:
-          RELEASE: ${{ steps.context.outputs.release }}
           ACR_IMAGE: ${{ vars.MYFRIDGE_ACR_IMAGE }}
           ACR_USER: ${{ secrets.MYFRIDGE_ACR_USER }}
           ACR_PASSWORD: ${{ secrets.MYFRIDGE_ACR_PASSWORD }}
@@ -84,33 +112,151 @@ jobs:
             done
             return 1
           }
-          push_tag "$REGISTRY_IMAGE:sha-$GITHUB_SHA"
+          push_tag "$REGISTRY_IMAGE:sha-$COMMIT"
           push_tag "$REGISTRY_IMAGE:$RELEASE"
           digest="$(docker buildx imagetools inspect "$REGISTRY_IMAGE:$RELEASE" --format '{{json .Manifest}}' | jq -er '.digest')"
-          digest="$REGISTRY_IMAGE@$digest"
-          printf 'Release `%s` · Commit `%s` · Image `%s`\n' "$RELEASE" "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          config="$(docker buildx imagetools inspect "$REGISTRY_IMAGE@$digest" --raw | jq -er '.config.digest')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ && "$config" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'manifest=%s\nconfig=%s\n' "$digest" "$config" >> "$GITHUB_OUTPUT"
+          printf 'Release `%s` · Commit `%s` · Image `%s@%s`\n' "$RELEASE" "$COMMIT" "$REGISTRY_IMAGE" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Pack the exact image for ECS delivery
+        if: needs.plan.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          docker tag "$REGISTRY_IMAGE:$RELEASE" "fridgeboard:ci-$RELEASE"
+          docker save "fridgeboard:ci-$RELEASE" | gzip -1 > "$RUNNER_TEMP/fridgeboard-image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: needs.plan.outputs.publish == 'true'
+        with:
+          name: myfridge-image
+          path: ${{ runner.temp }}/fridgeboard-image.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 3
 
-  publish-ios:
-    name: Trigger iOS production release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [verify, image]
+  android:
+    name: Build signed MyFridge APK
+    needs: plan
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VITE_CAPACITOR_API_ORIGIN: https://f.myfridge.cn
+      VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE: ${{ needs.plan.outputs.release }}
+      BUILD_NUMBER: ${{ needs.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci --prefix frontend
+      - name: Build and verify the signed production APK
+        env:
+          FRIDGEBOARD_ANDROID_KEYSTORE_BASE64: ${{ secrets.FRIDGEBOARD_ANDROID_KEYSTORE_BASE64 }}
+          FRIDGEBOARD_ANDROID_KEY_ALIAS: ${{ secrets.FRIDGEBOARD_ANDROID_KEY_ALIAS }}
+          FRIDGEBOARD_ANDROID_KEY_PASSWORD: ${{ secrets.FRIDGEBOARD_ANDROID_KEY_PASSWORD }}
+          FRIDGEBOARD_ANDROID_STORE_PASSWORD: ${{ secrets.FRIDGEBOARD_ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${FRIDGEBOARD_ANDROID_KEYSTORE_BASE64:?缺少正式 Android 签名}"
+          scripts/mobile-release.sh build --platform android --version "$VERSION" \
+            --release "$RELEASE" --build-number "$BUILD_NUMBER"
+          apk="output/mobile-release/FridgeBoard-$VERSION-android-$BUILD_NUMBER.apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          signature="$("$apksigner" verify --print-certs "$apk")"
+          grep -Fqx 'Signer #1 certificate SHA-256 digest: bcc72627d143176475454f1dd83bb536ab316624a006c9f913932382640e9d0a' <<< "$signature"
+          manifest="$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk")"
+          grep -Fq 'android:host="f.myfridge.cn"' <<< "$manifest"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: myfridge-android
+          path: output/mobile-release/FridgeBoard-${{ needs.plan.outputs.version }}-android-${{ needs.plan.outputs.build }}.apk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  deploy:
+    name: Deploy to Aliyun ECS
+    needs: [plan, verify, image, android]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: myfridge-production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: myfridge-image
+          path: ${{ runner.temp }}/myfridge-image
+      - name: Deploy the checked image and validate the public service
+        env:
+          DEPLOY_KEY: ${{ secrets.MYFRIDGE_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.MYFRIDGE_DEPLOY_KNOWN_HOSTS }}
+          RELEASE: ${{ needs.plan.outputs.release }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          MANIFEST: ${{ needs.image.outputs.manifest }}
+          CONFIG: ${{ needs.image.outputs.config }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${DEPLOY_KEY:?缺少部署私钥}" "${KNOWN_HOSTS:?缺少阿里云 SSH 主机公钥}"
+          keys="$(mktemp -d)"
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$keys/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$keys/known_hosts"
+          ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$keys/known_hosts" -i "$keys/key" root@f.myfridge.cn \
+            "deploy $RELEASE $COMMIT $MANIFEST $CONFIG" \
+            < "$RUNNER_TEMP/myfridge-image/fridgeboard-image.tar.gz"
+          curl --fail --silent --show-error --max-time 15 https://f.myfridge.cn/healthz
+
+  publish:
+    name: Publish Android and trigger the iOS release
+    needs: [plan, deploy]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: myfridge-production
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE: ${{ needs.plan.outputs.release }}
+      BUILD_NUMBER: ${{ needs.plan.outputs.build }}
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Create the Xcode Cloud release tag
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: myfridge-android
+          path: ${{ runner.temp }}/myfridge-android
+      - name: Publish the signed APK to the formal portal
         env:
-          RELEASE: ${{ needs.image.outputs.release }}
+          MYFRIDGE_ANDROID_PORTAL_TOKEN: ${{ secrets.MYFRIDGE_ANDROID_PORTAL_TOKEN }}
+        run: |
+          node scripts/publish-myfridge-android.mjs \
+            "$RUNNER_TEMP/myfridge-android/FridgeBoard-$VERSION-android-$BUILD_NUMBER.apk" \
+            "$VERSION" "$BUILD_NUMBER" "$RELEASE"
+      - name: Record the release and trigger Xcode Cloud
         run: |
           set -euo pipefail
-          version="$(node -p "require('./frontend/package.json').version")"
-          tag="$(git tag --list 'ios-v*' | node scripts/ios-release-tag.mjs "$version" "$RELEASE")"
-          if [[ -z "$tag" ]]; then
-            echo 'iOS 版本未提高，本次只构建。' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          tag_specs=("$COMMIT:refs/tags/ios-v$VERSION-$RELEASE")
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            [[ "$(git rev-parse "$RELEASE_TAG^{commit}")" == "$COMMIT" ]]
+          else
+            tag_specs+=("$COMMIT:refs/tags/$RELEASE_TAG")
           fi
-          git push origin "$GITHUB_SHA:refs/tags/$tag"
-          printf 'iOS 发布标签 `%s` · Commit `%s`\n' "$tag" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          git push --atomic origin "${tag_specs[@]}"
+          printf '已上线阿里云和 Android · iOS 云构建标签 `%s`\n' "ios-v$VERSION-$RELEASE" >> "$GITHUB_STEP_SUMMARY"

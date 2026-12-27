@@ -1,0 +1,98 @@
+name: RackNerd Manual Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      web:
+        description: 部署 Web 和后端到 RackNerd
+        type: boolean
+        default: true
+      android:
+        description: 同时启动旧渠道 Android 发布
+        type: boolean
+        default: false
+      ios:
+        description: 同时启动旧渠道 iOS Ad Hoc 发布
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fridgeboard-racknerd-manual-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      release: ${{ steps.meta.outputs.release }}
+      build: ${{ steps.meta.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve release metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./frontend/package.json').version")"
+          release="$(scripts/deploy-image.sh --release-stamp)"
+          printf 'version=%s\nrelease=%s\nbuild=%s\n' "$version" "$release" "$(date -u +%s)" >> "$GITHUB_OUTPUT"
+
+  web:
+    needs: prepare
+    if: inputs.web
+    runs-on: ubuntu-latest
+    environment: racknerd-production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the existing RackNerd deploy script
+        env:
+          DEPLOY_HOST: ${{ vars.RACKNERD_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.RACKNERD_DEPLOY_USER || 'root' }}
+          DEPLOY_KEY: ${{ secrets.RACKNERD_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.RACKNERD_DEPLOY_KNOWN_HOSTS }}
+          ENV_PROD: ${{ secrets.RACKNERD_ENV_PROD }}
+          RELEASE: ${{ needs.prepare.outputs.release }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${DEPLOY_HOST:?缺少 RackNerd 主机}" "${DEPLOY_KEY:?缺少 RackNerd 部署私钥}" \
+            "${KNOWN_HOSTS:?缺少 RackNerd SSH 主机公钥}" "${ENV_PROD:?缺少 RackNerd 环境配置}"
+          temp="$(mktemp -d)"
+          eval "$(ssh-agent -s)" >/dev/null
+          trap 'ssh-agent -k >/dev/null; rm -rf "$temp"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$temp/deploy-key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$temp/known-hosts"
+          printf '%s\n' "$ENV_PROD" > "$temp/env.prod"
+          ssh-add "$temp/deploy-key"
+          install -d -m 700 ~/.ssh
+          printf 'Host %s\n  StrictHostKeyChecking yes\n  UserKnownHostsFile %s\n  BatchMode yes\n' \
+            "$DEPLOY_HOST" "$temp/known-hosts" > ~/.ssh/config
+          touch "$temp/deploy.env"
+          scripts/deploy-image.sh --config "$temp/deploy.env" --ref "$GITHUB_SHA" \
+            --path /opt/fridgeboard --health-url https://fridge.flycn.fyi/healthz \
+            --env-prod "$temp/env.prod" --release "$RELEASE"
+
+  mobile:
+    needs: [prepare, web]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.web.result == 'success' || needs.web.result == 'skipped') && (inputs.android || inputs.ios) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE: ${{ needs.prepare.outputs.release }}
+      BUILD: ${{ needs.prepare.outputs.build }}
+      ANDROID: ${{ inputs.android }}
+      IOS: ${{ inputs.ios }}
+    steps:
+      - name: Dispatch the existing manual mobile workflows
+        run: |
+          set -euo pipefail
+          args=(--repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f "version=$VERSION" -f "release=$RELEASE" -f "build_number=$BUILD")
+          if [[ "$ANDROID" == true ]]; then gh workflow run android-release.yml "${args[@]}"; fi
+          if [[ "$IOS" == true ]]; then gh workflow run ios-release.yml "${args[@]}" -f publish=true -f ios_export_method=ad-hoc; fi
