@@ -1,6 +1,8 @@
 # FridgeBoard 手机端 APK/IPA 与 PWA 部署设计
 
 状态：P13 移动端能力、构建、签名和发布流程已实施并验证
+
+阿里云正式版的 Android 和 iOS 构建、签名、分发及 Web 部署参见 [阿里云全平台发布](myfridge-migration.md#阿里云全平台发布)。下文的 GitHub Release、旧 flycn 门户和本机签名流程继续适用于 RackNerd 手工发布。
 更新日期：2026-08-29
 关联决策：[ADR-0004：Capacitor 原生移动端与 PWA 共存](architecture/adr/0004-capacitor-mobile-and-pwa.md)
 

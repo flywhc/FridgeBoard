@@ -172,9 +172,16 @@ jobs:
           apk="output/mobile-release/FridgeBoard-$VERSION-android-$BUILD_NUMBER.apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
           signature="$("$apksigner" verify --print-certs "$apk")"
-          grep -Fqx 'Signer #1 certificate SHA-256 digest: bcc72627d143176475454f1dd83bb536ab316624a006c9f913932382640e9d0a' <<< "$signature"
+          fingerprints="$(awk '/certificate SHA-256 digest:/ {print tolower($NF)}' <<< "$signature" | sort -u)"
+          if [[ "$fingerprints" != bcc72627d143176475454f1dd83bb536ab316624a006c9f913932382640e9d0a ]]; then
+            echo "Android APK 签名与正式证书不一致：${fingerprints:-未取得证书摘要}" >&2
+            exit 1
+          fi
           manifest="$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk")"
-          grep -Fq 'android:host="f.myfridge.cn"' <<< "$manifest"
+          if ! grep -Fq 'android:host="f.myfridge.cn"' <<< "$manifest"; then
+            echo 'Android APK 缺少 f.myfridge.cn 的 App Link。' >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: myfridge-android
