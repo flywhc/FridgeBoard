@@ -1,9 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   verify:
@@ -26,5 +25,6 @@ jobs:
       - run: npm ci --prefix frontend
       - run: npm run --prefix frontend lint
       - run: npm run --prefix frontend test
+      - run: node --test scripts/ios-release-tag.test.mjs scripts/xcode-cloud-portal.test.mjs
       - run: npm run --prefix frontend build
       - run: docker build --tag fridgeboard:ci .

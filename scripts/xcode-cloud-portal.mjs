@@ -4,25 +4,15 @@ import { pathToFileURL } from 'node:url'
 
 const portal = 'https://app.myfridge.cn'
 
-/** 仅把受信任的验收分支或版本对应的发布标签路由到各自的门户条目。 */
+/** 仅在正式发布标签的归档中使用门户发布令牌。 */
 export function portalReleaseTarget(env, version) {
-  const tag = env.CI_TAG
-  if (tag) {
-    const match = /^ios-v([0-9]+\.[0-9]+\.[0-9]+)-([0-9]{12})$/.exec(tag)
-    if (!match) return null
-    if (match[1] !== version) throw new Error('发布标签与 iOS 产品版本不一致。')
-    return {
-      slug: 'fridgeboard',
-      release: match[2],
-      token: env.FRIDGEBOARD_IOS_RELEASE_PORTAL_TOKEN,
-    }
-  }
-  if (env.CI_BRANCH !== 'jason/myfridge-rehearsal'
-    || env.CI_PULL_REQUEST_NUMBER || env.CI_PULL_REQUEST_ID) return null
+  const match = /^ios-v([0-9]+\.[0-9]+\.[0-9]+)-([0-9]{12})$/.exec(env.CI_TAG ?? '')
+  if (!match || env.CI_PULL_REQUEST_NUMBER || env.CI_PULL_REQUEST_ID) return null
+  if (match[1] !== version) throw new Error('发布标签与 iOS 产品版本不一致。')
   return {
-    slug: 'fridgeboard-rehearsal',
-    release: env.VITE_APP_RELEASE,
-    token: env.FRIDGEBOARD_IOS_REHEARSAL_PORTAL_TOKEN,
+    slug: 'fridgeboard',
+    release: match[2],
+    token: env.FRIDGEBOARD_IOS_RELEASE_PORTAL_TOKEN,
   }
 }
 

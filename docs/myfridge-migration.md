@@ -1,12 +1,12 @@
-# 阿里云迁移与验收
+# 阿里云生产部署
 
 正式站点为 `https://f.myfridge.cn`，统一登录为 `https://auth.myfridge.cn`，iOS Ad Hoc 门户为 `https://app.myfridge.cn`。北京 ECS 使用 Nginx 将流量转发到仅监听回环的单副本容器。FastAPI 和 PWA 同域，SQLite 和持久图标目录放在同一个数据卷。
 
-## 验收环境
+## 生产环境
 
-- 使用单独的 Compose 项目、容器名、数据卷、Docker 网络和回环端口，防止与现有门户及正式服务共享数据。Compose 配置由 `compose.yaml` 和 `compose.myfridge.yaml` 组合，指定 `FRIDGEBOARD_IMAGE` 为不可变镜像摘要。使用 `docker compose pull` 和 `docker compose up -d --no-build --wait` 启动。
-- Casdoor 验收应用 `fridgeboard-rehearsal` 只登记 `https://localhost:18443/api/auth/callback`，通过本地 TLS 入口或测试客户端回跳。正式应用注册后登记 `https://f.myfridge.cn/api/auth/callback`。正式 Nginx 日志使用 `$uri` 记录认证路径，避免把授权码和 state 写入访问日志。
-- 从 Agnes 中国站控制台创建 `default` API Key，写进项目根目录已忽略的 `.env.myfridge` 的 `FRIDGEBOARD_AGNES_API_TOKEN`。验收运行配置将该 Key 和 Casdoor 密钥只传给后端。聊天和视觉使用 `agnes-3.0-flash`，图片使用 `agnes-image-2.5-flash`，将实测返回的 `cos-platform-outputs.agnes-ai.cn` 配入 `FRIDGEBOARD_AGNES_IMAGE_HOSTS`。验收时检查账户当前计费和 RPM，使用合成物品图、合成订单、分类文本、二维码文本和一个图标生成请求。
+- 使用独立的 Compose 项目、容器名、数据卷、Docker 网络和回环端口，与同机下载门户隔离。Compose 配置由 `compose.yaml` 和 `compose.myfridge.yaml` 组合，指定 `FRIDGEBOARD_IMAGE` 为不可变镜像摘要。使用 `docker compose pull` 和 `docker compose up -d --no-build --wait` 启动。
+- Casdoor 正式应用登记 `https://f.myfridge.cn/api/auth/callback`。新站的 Nginx 反代关闭访问日志，应用日志记录脱敏后的请求路径。
+- 从 Agnes 中国站控制台创建 `default` API Key，写进项目根目录已忽略的 `.env.myfridge` 的 `FRIDGEBOARD_AGNES_API_TOKEN`。北京 ECS 上的运行配置位于 `/opt/fridgeboard-myfridge/.env`，由部署环境向后端注入 API Key 和 Casdoor 密钥。聊天和视觉使用 `agnes-3.0-flash`，图片使用 `agnes-image-2.5-flash`，将实测返回的 `cos-platform-outputs.agnes-ai.cn` 配入 `FRIDGEBOARD_AGNES_IMAGE_HOSTS`。验收时检查账户当前计费和 RPM，使用合成物品图、合成订单、分类文本、二维码文本和一个图标生成请求。
 
 ## 数据及账号
 
@@ -17,10 +17,10 @@
 
 ## 镜像和 iOS
 
-- GitHub Actions 的 `FridgeBoard Deployment Image` 在 `main` 推送时自动构建、启动检查并推送镜像。配置 `MYFRIDGE_ACR_IMAGE`、`MYFRIDGE_ACR_USER` 和 `MYFRIDGE_ACR_PASSWORD` 时使用 ACR，当前默认使用 GHCR。镜像流水线生成 release 号，同时写入时间戳标签、提交标签和可部署摘要。
-- Xcode Cloud 监听 `main` 和 `jason/myfridge-rehearsal` 的 GitHub 推送，并监听以 `ios-v` 开头的发布标签。选择 `frontend/ios/App/App.xcodeproj` 的共享 `App` scheme，签名构建号一律使用 Apple 递增的 `CI_BUILD_NUMBER`。分支验收使用当前环境的 `VITE_APP_RELEASE`。正式标签格式为 `ios-v<应用版本>-<后端 release>`，该 release 由镜像发布脚本生成，标签版本必须与 `frontend/package.json` 一致。
-- 归档生成 Ad Hoc IPA，验签成功后，验收分支使用 `FRIDGEBOARD_IOS_REHEARSAL_PORTAL_TOKEN` 上传 `fridgeboard-rehearsal`，正式 iOS 标签使用 `FRIDGEBOARD_IOS_RELEASE_PORTAL_TOKEN` 上传 `fridgeboard`。两个密钥分别限制在各自的门户 App。普通 `main` 推送只归档，验签脚本校对门户回执中的版本、构建号、文件大小和摘要。应用内自动更新还需要独立验收门户元数据和 GitHub 摘要登记链路。
-- 在已登记 iPhone 上用门户覆盖安装，检查主 App、小组件、系统浏览器登录回跳、配对以及应用内更新。先为现有安装提供可发现的升级包，再安排旧域名的后续策略。正式域名切换前提交验收结果供确认。
+- GitHub Actions 的 `FridgeBoard Deployment Image` 在 `main` 推送时自动构建、启动检查并推送镜像。配置 `MYFRIDGE_ACR_IMAGE`、`MYFRIDGE_ACR_USER` 和 `MYFRIDGE_ACR_PASSWORD` 时使用 ACR，当前默认使用 GHCR。镜像流水线生成 release 号，同时写入时间戳标签、提交标签和可部署摘要。ECS 上线单独执行，按镜像摘要核对来源并在升级前备份数据库。如果 ECS 直拉超时，可从 GHCR 拉取同一摘要并经 SSH 导入，核对镜像配置摘要和公网 release。
+- 要发布新 iOS 版本，将版本号随代码合入 `main`，并同步 `frontend/package.json`、对应锁文件及项目已有的版本文件。GitHub 在该提交通过完整 CI 和镜像构建、启动检查及推送后，为高于现有 iOS 发布标签的版本创建 `ios-v<应用版本>-<镜像 release>` 标签。普通提交和重跑不重新发布同版本，标签由 GitHub 创建。
+- Xcode Cloud 从 GitHub 的正式标签变更启动 Ad Hoc 归档，保留 `main` 代码推送的常规归档。使用共享 `App` scheme 和 Apple 分配的 `CI_BUILD_NUMBER`。标签归档使用镜像 release，并要求标签版本与 `frontend/package.json` 一致。
+- 只有正式标签的归档上传到 `app.myfridge.cn` 的家常食橱，使用范围仅为该应用的 `FRIDGEBOARD_IOS_RELEASE_PORTAL_TOKEN`。归档钩子先验签，再校验门户回执中的版本、构建号、文件大小和摘要。正常发布无需打开 Xcode 或 App Store Connect。旧站用户继续使用原站和原安装渠道。
 
 ## 切换与回退
 
